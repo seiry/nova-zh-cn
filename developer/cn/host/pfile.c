@@ -20,14 +20,16 @@ static const char *map(const char *path)
     return path;
 }
 
-/* NOVACN_FAILIO=<n>: the n opens after the pack load fail, then the card answers again.
+/* NOVACN_FAILIO=<n>: the n opens after the pack load fail, then the card answers again; NOVACN_FAILFROM=<m> lets
+ * the first m opens after the load succeed before that.
  * NOVACN_SHORTREAD=<k>: every k-th glyph bitmap read comes back one byte short. */
 static unsigned io_opens, io_reads;
 static unsigned env_u(const char *k) { const char *v = getenv(k); return v ? (unsigned)strtoul(v, 0, 10) : 0; }
 int cn_io_open(const char *path)
 {
     unsigned n = io_opens++;
-    if (n && n <= env_u("NOVACN_FAILIO")) return -1;
+    unsigned from = env_u("NOVACN_FAILFROM");
+    if (n > from && n <= from + env_u("NOVACN_FAILIO")) return -1;
     f = fopen(map(path), "rb"); return f ? 0 : -1;
 }
 int cn_io_read(void *dst, u32 n)
@@ -42,7 +44,8 @@ void cn_io_close(void) { if (f) fclose(f); f = 0; }
 
 /* NOVACN_STATS=1 prints the engine counters at exit; they are what cn/README.md quotes */
 extern volatile u32 cn_stats[8];
-extern u32 cn_diag[6];
+extern u32 cn_diag[8];
+extern volatile u32 g_text_cut;
 static void cn_host_stats(void)
 {
     if (!getenv("NOVACN_STATS")) return;
@@ -50,7 +53,7 @@ static void cn_host_stats(void)
             cn_stats[0], cn_stats[1], cn_stats[2], cn_stats[3], cn_stats[4], cn_stats[5], cn_stats[6]);
     fprintf(stderr, "cn: arena %u B | hot %u B | scratch cap %u B | %u glyph lookups", cn_diag[0], cn_diag[1], cn_diag[2], cn_diag[5]);
     if (cn_diag[4]) fprintf(stderr, " | last compaction packed %u glyphs into %u B", cn_diag[4] & 1023, cn_diag[4] >> 10);
-    fprintf(stderr, "\ncn: io opens %u\n", io_opens);
+    fprintf(stderr, "\ncn: io opens %u | card strings read %u hit %u | text cuts %u\n", io_opens, cn_diag[6], cn_diag[7], g_text_cut);
 }
 
 /* NOVACN_LANG=6 starts with the camera set to one of its Chinese variants (see host/nm_mock.c) */

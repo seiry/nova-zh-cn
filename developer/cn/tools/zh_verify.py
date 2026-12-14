@@ -45,6 +45,19 @@ def decode(blob, w, h):
     return out
 
 
+def parse_card(path):
+    out, key = {}, None
+    for raw in open(path, encoding='utf-8'):
+        line = raw.rstrip('\n')
+        if not line.strip():
+            key = None
+        elif line.startswith('= '):
+            out[key] = line[2:].replace('\\n', '\n'); key = None
+        elif not line.startswith(('#', '@')):
+            key = line.replace('\\n', '\n')
+    return out
+
+
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(MOD, 'out', 'NOVAZH.BIN')
     d = open(path, 'rb').read()
@@ -57,7 +70,20 @@ def main():
     pool = d[pool_off:pool_off + pool_len]
     tab = [(struct.unpack_from('<I', d, strtab + 6 * i)[0], struct.unpack_from('<H', d, strtab + 6 * i + 4)[0])
            for i in range(nstr)]
-    print('%s: %d bytes, %d strings, %d characters, %d fonts' % (os.path.basename(path), len(d), nstr, ncp, nfonts))
+    card = {}
+    if ver >= 2:
+        card_off, card_n, card_rec = struct.unpack_from('<IHH', d, 40)
+        assert card_off + card_n * (4 + card_rec) <= len(d), 'card strings past the end'
+        ids = struct.unpack_from('<%dI' % card_n, d, card_off)
+        assert list(ids) == sorted(set(ids)), 'card ids not sorted and unique'
+        for i, h in enumerate(ids):
+            r = d[card_off + 4 * card_n + i * card_rec: card_off + 4 * card_n + (i + 1) * card_rec]
+            assert b'\0' in r, 'card record %d not terminated' % i
+            card[h] = r[:r.index(b'\0')].decode()
+        want = {fnv(k.encode()): v for k, v in parse_card(os.path.join(CN, 'lang', 'zh_card.txt')).items()}
+        assert card == want, 'card strings differ from cn/lang/zh_card.txt'
+    print('%s: %d bytes, version %d, %d strings + %d card strings, %d characters, %d fonts'
+          % (os.path.basename(path), len(d), ver, nstr, len(card), ncp, nfonts))
     pos = {c: i for i, c in enumerate(cps)}
 
     def tr(en):
@@ -71,7 +97,7 @@ def main():
                 lo = m + 1
             else:
                 hi = m
-        return en
+        return card.get(h, en)
 
     fonts = {}
     for i in range(nfonts):
@@ -79,7 +105,8 @@ def main():
         fonts[fid] = (px, n, idx_off, blob_off, blob_len)
 
     samples = ['Film Simulation', 'Exposure & Focus', 'Custom tone', 'Live LUT', 'Language', 'Reset NOVA settings',
-               'Film stocks and looks on a shelf:\nload one, then fine-tune it', 'Tap to load a film']
+               'Film stocks and looks on a shelf:\nload one, then fine-tune it', 'Tap to load a film',
+               'Punchy colour, ultra fine grain', 'Kodak Vision 2383 print film: cinema release pri']
     bad = 0; checked = 0
     for en in samples:
         zh = tr(en)

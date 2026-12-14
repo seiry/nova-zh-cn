@@ -1002,14 +1002,6 @@ static void draw_popup(void)
     }
     scrollbar(x0 + w - 16, top + 10, h - 20, ov_scroll, 8, ov_n);
 }
-static int cjk_breaks_before(const char *p, int len)
-{
-    static const char no_start[] = "\xef\xbc\x8c\xe3\x80\x82\xe3\x80\x81\xef\xbc\x9b\xef\xbc\x9a\xef\xbc\x9f\xef\xbc\x81\xef\xbc\x89\xe3\x80\x8d\xe3\x80\x8f\xe3\x80\x8b";   /* ，。、；：？！）」』》 */
-    if (len != 3) return 0;
-    const char *q0 = p; if (next_cp(&q0) < 0x2e80) return 0;
-    for (const char *q = no_start; *q; q += 3) if (q[0] == p[0] && q[1] == p[1] && q[2] == p[2]) return 0;
-    return 1;
-}
 static int wrap_lines(const char *s, int maxw, int sx, const char **starts, int *lens, int maxl)
 {
     int n = 0; const char *p = s;
@@ -1018,7 +1010,7 @@ static int wrap_lines(const char *s, int maxw, int sx, const char **starts, int 
         while (*p && *p != '\n') {
             int len = utf8_len(p), k0 = k;
             if (k + len > 150) break;
-            if (*p == ' ' || (k && cjk_breaks_before(p, len))) brk = p;
+            if (*p == ' ' || (k && cjk_breaks_before(p))) brk = p;
             for (int i = 0; i < len; i++) t[k++] = p[i];
             t[k] = 0;
             if (k0 > 2 && txt_raw(&F_S9L, 0, 0, t, 0, sx, sx, 0) > maxw && brk) { p = brk; break; }

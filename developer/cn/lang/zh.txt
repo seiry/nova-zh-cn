@@ -1616,7 +1616,7 @@ ECN-2
 
 # menu.c:305
 Formula
-= 配方
+= 公式
 
 # menu.c:416
 Opacity
@@ -3115,3 +3115,25 @@ CREATIVE
 
 CARD
 = 卡
+
+# menu.c / can.c：胶片架与详情页上 lang/en.txt 没收的标签、类型和工艺
+TYPE
+= 类型
+
+TONE
+= 影调
+
+none
+= 无
+
+Camera
+= 相机
+
+Recipe
+= 配方
+
+PUSH
+= 增感
+
+DIGITAL
+= 数码

@@ -126,6 +126,14 @@ unsigned next_cp(const char **s)
     else if (n == 2) c = ((c & 31) << 6) | (p[0] & 63);
     *s += n; return c;
 }
+int cjk_breaks_before(const char *p)
+{
+    static const char no_start[] = "\xef\xbc\x8c\xe3\x80\x82\xe3\x80\x81\xef\xbc\x9b\xef\xbc\x9a\xef\xbc\x9f\xef\xbc\x81\xef\xbc\x89\xe3\x80\x8d\xe3\x80\x8f\xe3\x80\x8b";   /* ，。、；：？！）」』》 */
+    if (utf8_len(p) != 3) return 0;
+    const char *q0 = p; if (next_cp(&q0) < 0x2e80) return 0;
+    for (const char *q = no_start; *q; q += 3) if (q[0] == p[0] && q[1] == p[1] && q[2] == p[2]) return 0;
+    return 1;
+}
 /* the highest code point a font holds: a Chinese letter is above it and skips the table scan in find() */
 unsigned g_font_top(const font *f)
 {

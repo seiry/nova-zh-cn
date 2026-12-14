@@ -6,6 +6,7 @@
 #define I18N_NFONTS 8                    /* glyph packs per language: F_XS F_SM F_MD F_MDB F_LG F_ROW F_XL F_S9L */
 #define I18N_DIRENT 44                   /* NOVALANG.BIN directory entry: code[4], offset u32, size u32, name[32] */
 const char *tr(const char *en);
+const char *tr_card(const char *en);    /* tr() for rarely drawn text a language may keep on the card; valid until the next call */
 const glyph *i18n_glyph(const font *f, unsigned cp, const u8 **blob);   /* a letter from the language's glyph pack, or 0 */
 int  i18n_adv16(const font *f, unsigned cp);   /* advance of a pack letter without loading it (measuring), or 0 = ask i18n_glyph */
 void i18n_init(void);

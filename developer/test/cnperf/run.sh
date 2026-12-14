@@ -1,9 +1,9 @@
 #!/bin/sh
 # End-to-end checks for the Chinese add-on's cache and text paths: see test/cnperf/README.md.
-#   sh test/cnperf/run.sh            BASE=<commit> picks the baseline (default 151e988)
+#   sh test/cnperf/run.sh            BASE=<commit> picks the baseline (default 151e988); PY=<python with Pillow>
 set -e
 cd "$(dirname "$0")/../.."
-DEV=$PWD; OUT=$DEV/out/test/cnperf; BASE=${BASE:-151e988}
+DEV=$PWD; OUT=$DEV/out/test/cnperf; BASE=${BASE:-151e988}; PY=${PY:-python3}
 CC=${CC:-/opt/homebrew/opt/llvm/bin/clang}; [ -x "$CC" ] || CC=clang
 [ -f out/NOVAZH.BIN ] || { echo "out/NOVAZH.BIN missing: run cn/tools/mkzh.py first"; exit 2; }
 /bin/rm -rf "$OUT"; mkdir -p "$OUT/base" "$OUT/new" "$OUT/bin"
@@ -23,6 +23,9 @@ for A in 47104 45056; do build "$OUT/base/developer" "$OUT/bin/base_$A" $A ""; d
 for A in 47104 47616 45056; do build "$DEV" "$OUT/bin/new_$A" $A ""; done
 build "$DEV" "$OUT/bin/new_asan" 47104 "-g -fsanitize=address -fno-omit-frame-pointer"
 build "$OUT/base/developer" "$OUT/bin/base_asan" 47104 "-g -fsanitize=address -fno-omit-frame-pointer"
+# each build reads the pack its own tree writes (the pack format moved on after the baseline)
+(cd "$OUT/base/developer" && "$PY" cn/tools/mkzh.py -o "$OUT/base.BIN" --report "$OUT/base_report.txt" >/dev/null)
+packfor() { case $1 in */base_*) echo "$OUT/base.BIN";; *) echo "$DEV/out/NOVAZH.BIN";; esac; }
 
 SCENES="home:%60
 s9:H E1 O %60
@@ -39,7 +42,7 @@ bad() { say "FAIL $*"; FAIL=1; }
 ok()  { say "PASS $*"; }
 run1() {   # $1 binary, $2 shot dir, $3 script, $4 env -> "reads misses opens loads fails exit"
     mkdir -p "$2"
-    rc=0; env NOVACN_STATS=1 $4 "$1" "$2" "$3" 2>"$OUT/run1.err" >/dev/null || rc=$?
+    rc=0; env NOVAZH="$(packfor "$1")" NOVACN_STATS=1 $4 "$1" "$2" "$3" 2>"$OUT/run1.err" >/dev/null || rc=$?
     s=$(sed -n 's/.*misses \([0-9]*\) | card reads \([0-9]*\).*/\2 \1/p' "$OUT/run1.err")
     o=$(sed -n 's/.*io opens \([0-9]*\).*/\1/p' "$OUT/run1.err")
     l=$(sed -n 's/.*loads \([0-9]*\) fail \([0-9]*\) .*/\1 \2/p' "$OUT/run1.err")
@@ -58,10 +61,21 @@ for AA in 47104:47104 45056:45056 47104:47616; do A=${AA%:*}; N=${AA#*:}
     done
 done 2>&1 | grep "^FAIL" && FAIL=1
 
-say "== screenshots (zh): identical except the S9 help, which must now wrap"
+say "== screenshots (zh): identical except the S9 help, which must now wrap, and the classic menus' preview help,"
+say "   which ui_wrap now breaks between CJK characters (test/cnfilm): those may differ inside that help block only"
+cat > "$OUT/inblock.py" <<'EOF'
+import sys
+a, b = (open(p, 'rb').read()[-720 * 480 * 3:] for p in sys.argv[1:])
+xs, ys = set(), set()
+for i in range(0, len(a), 3):
+    if a[i:i + 3] != b[i:i + 3]: xs.add(i // 3 % 720); ys.add(i // 3 // 720)
+sys.exit(0 if xs and min(xs) >= 488 and max(xs) <= 712 and min(ys) >= 330 and max(ys) <= 400 else 1)
+EOF
 for A in 47104 45056; do for f in "$OUT"/shots_base_$A/*.ppm; do n=$(basename "$f" .ppm)
     if [ "$n" = s9help ]; then continue; fi
-    if cmp -s "$f" "$OUT/shots_new_$A/$n.ppm"; then ok "pixels $A $n"; else bad "pixels $A $n differ"; fi
+    if cmp -s "$f" "$OUT/shots_new_$A/$n.ppm"; then ok "pixels $A $n"
+    elif { [ "$n" = cif ] || [ "$n" = cov ]; } && python3 "$OUT/inblock.py" "$f" "$OUT/shots_new_$A/$n.ppm"
+    then ok "pixels $A $n: only the preview help block differs"; else bad "pixels $A $n differ"; fi
 done; done
 mkdir -p "$OUT/en_base" "$OUT/en_new" "$OUT/asan" "$OUT/x"
 "$OUT/bin/base_47104" "$OUT/en_base" "H E1 O Z4,4,1,2 P %10 !s9help_en" >/dev/null 2>&1
@@ -85,7 +99,7 @@ EOF
 tail -1 "$R"
 say "== long S9 help (Z4,3,1,2) stays inside its box, clear of DISP., in zh and en; the baseline must not"
 for T in base new; do for L in 6 0; do mkdir -p "$OUT/long_$T"
-    env NOVACN_LANG=$L "$OUT/bin/${T}_47104" "$OUT/long_$T" "H E1 O Z4,3,1,2 P %5 !long$L" >/dev/null 2>&1; done; done
+    env NOVAZH="$(packfor "/${T}_")" NOVACN_LANG=$L "$OUT/bin/${T}_47104" "$OUT/long_$T" "H E1 O Z4,3,1,2 P %5 !long$L" >/dev/null 2>&1; done; done
 cat > "$OUT/longhelp.py" <<'EOF'
 import sys
 def load(p):
@@ -131,7 +145,7 @@ for knob in NOVACN_FAILIO=5 NOVACN_SHORTREAD=3; do
 done
 
 say "== CPU, home, 3000 frames (host)"
-ms() { NOVACN_LANG=6 "$1" "$OUT/x" "%3000" | sed -n 's/.*: \([0-9.]*\) ms.*/\1/p'; }
+ms() { NOVAZH="$(packfor "$1")" NOVACN_LANG=6 "$1" "$OUT/x" "%3000" | sed -n 's/.*: \([0-9.]*\) ms.*/\1/p'; }
 mb=$(ms "$OUT/bin/base_47104"); mn=$(ms "$OUT/bin/new_47104")
 if python3 -c "import sys; sys.exit(0 if $mn <= $mb * 0.95 else 1)"; then ok "ms/frame $mb -> $mn"; else bad "ms/frame $mb -> $mn"; fi
 

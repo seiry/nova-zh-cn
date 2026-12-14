@@ -2,7 +2,8 @@
 """cn/tools/subset_font.py -- cut the Dream Han Sans CN faces down to the characters NOVA-CN actually shows.
 
 The full face is 11 MB; the Chinese UI uses about 600 hanzi plus full-width punctuation, so the subset kept in
-cn/fonts/ is a few hundred KB. Run this again after cn/lang/zh.txt grows.
+cn/fonts/ is a few hundred KB. Run this again after cn/lang/zh.txt or zh_card.txt grows (mkzh.py stops on a
+character the subset cannot draw).
 
     python3 cn/tools/subset_font.py                 # both faces, from the system Dream Han Sans CN
     python3 cn/tools/subset_font.py --src DIR       # another directory holding DreamHanSansCN-W*.ttf
@@ -26,6 +27,15 @@ ALWAYS = '，。、；：？！“”‘’（）【】《》〈〉…—·％�
 def chars_from_zh():
     out = set(ALWAYS)
     for line in open(os.path.join(CN, 'lang', 'zh.txt'), encoding='utf-8'):
+        if line.startswith('= '):
+            out |= {c for c in line[2:].rstrip('\n') if ord(c) >= 0x2e80}
+    return out
+
+
+def chars_from_card():
+    """The card-only strings (film taglines) are drawn with the same faces."""
+    out = set()
+    for line in open(os.path.join(CN, 'lang', 'zh_card.txt'), encoding='utf-8'):
         if line.startswith('= '):
             out |= {c for c in line[2:].rstrip('\n') if ord(c) >= 0x2e80}
     return out
@@ -56,7 +66,7 @@ def main():
     ap.add_argument('--src', default=os.environ.get('DREAM_HAN_SANS_DIR', 'C:/Windows/Fonts'))
     ap.add_argument('--out', default=os.path.join(CN, 'fonts'))
     a = ap.parse_args()
-    chars = chars_from_zh() | chars_from_extra()
+    chars = chars_from_zh() | chars_from_card() | chars_from_extra()
     print('%d characters (hanzi + full-width punctuation)' % len(chars))
     os.makedirs(a.out, exist_ok=True)
     for w, name in FACES:

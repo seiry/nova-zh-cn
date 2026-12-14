@@ -45,6 +45,10 @@ typedef struct { u32 tg; u16 off, len; u8 by, h; u16 used; } cslot;   /* used: c
 #define SLOT_LIVE(e) (SLOT_TAG(e) && SLOT_TAG(e) != TOMB)
 
 static const u8 *strtab; static u16 nstr;
+static u32 cs_off; static u16 cs_n;
+#define CN_CREC 96
+static struct { u32 id; u8 st; char t[CN_CREC]; } cc[2];   /* st: 0 empty, 1 translated, 2 not in the pack */
+static u8 cc_last;
 static const char *pool;
 static const u16 *cpfreq; static u16 ncp;          /* code points, most used first; index = glyph index */
 static cnf_t fnt[8]; static u8 nfnt;
@@ -54,7 +58,7 @@ static u8 *gblob; static u32 gcap, gused;
 static int loaded, io_held; static u32 gen = 1;
 static glyph g_tmp;
 volatile u32 cn_stats[8];
-u32 cn_diag[6];                                    /* arena / prefill / glyph cap / peak / live / lookups, for the host */
+u32 cn_diag[8];                                    /* arena / prefill / glyph cap / - / live / lookups / card-string reads, hits */
 static u16 clk(void) { return (u16)(cn_diag[5] >> 8); }   /* ticks every 256 glyph lookups, ~1/7 of a home-screen frame */
 static void slot_put(cslot *e, int id, int gi, u32 off, u16 len, u8 by, u8 h)
 {
@@ -86,13 +90,14 @@ extern char _end[];
 static u8 *arena_base(u32 *len) { u32 a = ((u32)_end + 63) & ~63u; *len = CN_ARENA_END > a ? CN_ARENA_END - a : 0; return (u8 *)a; }
 #endif
 
+#define CN_COLD __attribute__((minsize, cold))   /* load time and once per film: size over speed, every byte is cache */
 static int rd16(const u8 *p) { return p[0] | p[1] << 8; }
 static u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
 static u32 fnv(const char *s) { u32 h = 0x811c9dc5u; while (*s) h = (h ^ (u8)*s++) * 0x01000193u; return h; }
 
 void cn_unload(void)
 {
-    io_held = 0; strtab = 0; pool = 0; cpfreq = 0; nstr = ncp = 0; nfnt = 0;
+    io_held = 0; strtab = 0; pool = 0; cpfreq = 0; nstr = ncp = 0; nfnt = 0; cs_off = 0; cs_n = 0; cc[0].st = cc[1].st = 0;
     slot = 0; gblob = 0; gcap = gused = 0; loaded = 0; gen++;
 }
 
@@ -244,11 +249,43 @@ const char *cn_tr(const char *en)
     return en;
 }
 
+/* ---- card strings: translations drawn too rarely to keep in RAM (the film shelf's taglines) ----
+ * One is on screen at a time, so a two-entry cache turns paging through films into one read per new film. A string
+ * the pack does not have is remembered too, or a card look's tagline would cost a read every frame. */
+CN_COLD static int card_find(u32 h)
+{
+    u8 b[128];
+    for (u32 i = 0; i < cs_n; i += 32) {
+        u32 m = cs_n - i < 32 ? cs_n - i : 32;
+        if (cn_io_seek(cs_off + i * 4) || cn_io_read(b, m * 4) != (int)(m * 4)) return -2;
+        for (u32 j = 0; j < m; j++) { u32 id = rd32(b + j * 4); if (id == h) return (int)(i + j); if (id > h) return -1; }
+    }
+    return -1;
+}
+CN_COLD const char *cn_tr_card(const char *en)
+{
+    const char *r = cn_tr(en);
+    if (r != en || !cs_n) return r;
+    u32 h = fnv(en);
+    for (int i = 0; i < 2; i++) if (cc[i].st && cc[i].id == h) { cc_last = (u8)i; cn_diag[7]++; return cc[i].st == 1 ? cc[i].t : en; }
+    if (io_held) return en;
+    int v = !cc[0].st ? 0 : !cc[1].st ? 1 : cc_last ^ 1, k = -2;
+    cc[v].st = 0; cn_diag[6]++;
+    if (!cn_io_open(CN_PATH)) {
+        k = card_find(h);
+        if (k >= 0 && (cn_io_seek(cs_off + (u32)cs_n * 4 + (u32)k * CN_CREC) || cn_io_read(cc[v].t, CN_CREC) != CN_CREC)) k = -2;
+        cn_io_close();
+    }
+    if (k == -2) { io_held = 1; return en; }
+    cc[v].id = h; cc[v].st = k >= 0 ? 1 : 2; cc[v].t[CN_CREC - 1] = 0; cc_last = (u8)v;
+    return cc[v].st == 1 ? cc[v].t : en;
+}
+
 /* ---- loading ---- */
 static const u16 CN_HOT[8] = { 40, 24, 24, 32, 8, 40, 0, 24 };   /* F_XS F_SM F_MD F_MDB F_LG F_ROW F_XL F_S9L */
 /* The hot prefix turns the first frame's most common glyphs into one contiguous read per font instead of an open each.
  * They are ordinary entries stamped at load time, so they are the first to go when a screen needs the space. */
-static void prefill(void)
+CN_COLD static void prefill(void)
 {
 #ifdef CN_HOST
     if (getenv("NOVACN_NOPREFILL")) return;
@@ -297,7 +334,7 @@ static void prefill(void)
 #ifndef CN_HOST
 #define CN_TEXT_LO 0x051dcd00u
 #define CN_TEXT_HI 0x05204d00u
-static void cn_dump_text(void)
+CN_COLD static void cn_dump_text(void)
 {
     if (cn_io_open("a:\\CNDUMP") != 0) return;          /* no marker: not a maintenance boot */
     cn_io_close();
@@ -311,7 +348,7 @@ static void cn_dump_text(void)
 }
 #endif
 
-int cn_load(void)
+CN_COLD int cn_load(void)
 {
     cn_unload();
 #ifndef CN_HOST
@@ -320,8 +357,10 @@ int cn_load(void)
     u32 alen = 0; u8 *A = arena_base(&alen);
     if (!A || alen < 16384) { cn_stats[1]++; return -1; }
     if (cn_io_open(CN_PATH)) { cn_stats[1]++; return -2; }
-    u8 h[40]; int r = -3;
-    if (cn_io_read(h, 40) == 40 && h[0] == 'N' && h[1] == 'Z' && h[2] == 'H' && h[3] == '1' && rd16(h + 4) == 1) {
+    u8 h[48]; int r = -3, ver = 0;
+    if (cn_io_read(h, 40) == 40 && h[0] == 'N' && h[1] == 'Z' && h[2] == 'H' && h[3] == '1') ver = rd16(h + 4);
+    if (ver == 2 && (cn_io_read(h + 40, 8) != 8 || rd16(h + 46) != CN_CREC)) ver = 1;   /* another record size: load without the card strings */
+    if (ver == 1 || ver == 2) {
         u8 nf = h[6]; u16 nc = rd16(h + 8), ns = rd16(h + 10);
         u32 so = rd32(h + 12), po = rd32(h + 16), pl = rd32(h + 20), co = rd32(h + 24), fo = rd32(h + 28);
         u32 need = (u32)ns * 6 + pl + (u32)nc * 2 + (u32)nf * 20 + CN_NSLOT * sizeof(cslot) + 1024;
@@ -344,6 +383,7 @@ int cn_load(void)
                 cn_diag[0] = alen; cn_diag[2] = gcap;
                 if (gcap > 0xffff) gcap = 0xffff;          /* slot offsets are u16 */
                 prefill();
+                if (ver == 2 && rd32(h + 40) >= 48 && rd32(h + 40) + (u32)rd16(h + 44) * (4 + CN_CREC) <= rd32(h + 32)) { cs_off = rd32(h + 40); cs_n = (u16)rd16(h + 44); }
                 loaded = 1; gen++; cn_stats[0]++; r = 0;
             }
         }

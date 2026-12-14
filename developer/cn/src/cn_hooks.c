@@ -12,6 +12,7 @@
 #include "feat.h"
 
 extern const char *real_tr(const char *en);
+extern const char *real_tr_card(const char *en);
 extern const glyph *real_i18n_glyph(const font *f, unsigned cp, const u8 **blob);
 extern int real_i18n_adv16(const font *f, unsigned cp);
 extern void real_i18n_init(void);
@@ -41,6 +42,7 @@ void cn_tick(void)
 }
 
 const char *tr(const char *en) { return cn_active() ? cn_tr(en) : real_tr(en); }
+const char *tr_card(const char *en) { return cn_active() ? cn_tr_card(en) : real_tr_card(en); }
 
 const glyph *i18n_glyph(const font *f, unsigned cp, const u8 **blob)
 {

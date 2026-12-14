@@ -11,6 +11,7 @@ static inline int utf8_len(const char *p)   /* bytes of the character at p, neve
     for (int i = 1; i < n; i++) if (!p[i]) return i;
     return n;
 }
+int cjk_breaks_before(const char *p);               /* a line may start at this CJK character */
 unsigned next_cp(const char **s);                   /* the one UTF-8 decoder: a cut sequence reads as '?' */
 extern u32 *g_fb;                                   /* 720x480 back buffer, 0xAARRGGBB */
 void g_init(u32 *backbuffer);

@@ -1,0 +1,388 @@
+# 胶片架的胶片简介（src/filmdb.c 的 desc），格式与 zh.txt 相同：英文原文一行，下一行 "= 译文"。
+# 这些不常驻 RAM：cn/tools/mkzh.py 把它们放进 NOVAZH.BIN 的卡上字符串区，画到哪一卷才读哪一条（tr_card()）。
+# 英文必须与 filmdb.c 逐字节一致：gen/mkfilms.py 把简介截在 48 字节，有的末尾带空格，原样保留。
+# 译文要短于 96 字节；胶片名、型号、工艺代号保持原文。
+
+# KODAK Portra 160
+Fine grain, natural skin tones
+= 细腻颗粒，自然肤色
+
+# KODAK Portra 160NC
+Natural colour, soft contrast
+= 自然色彩，柔和反差
+
+# KODAK Portra 160VC
+Vivid colour for portraits
+= 鲜艳色彩，适合人像
+
+# KODAK Portra 400
+Soft warm skin, gentle highlights
+= 肤色柔和偏暖，高光温润
+
+# KODAK Portra 400NC
+Neutral skin, quiet colour
+= 中性肤色，色彩克制
+
+# KODAK Portra 400VC
+More colour, same skin tones
+= 色彩更浓，肤色不变
+
+# KODAK Portra 400UC
+Ultra colour, punchy everyday
+= 超浓色彩，日常也鲜明
+
+# KODAK Portra 800
+Low light portraits, warm grain
+= 弱光人像，暖调颗粒
+
+# KODAK Ektar 100
+Punchy colour, ultra fine grain
+= 色彩浓郁，颗粒极细
+
+# KODAK Gold 200
+Golden hour, all day long (t3mujinpack)
+= 一整天都是黄金时刻（t3mujinpack）
+
+# KODAK UltraMax 400
+Punchy consumer colour (t3mujinpack)
+= 浓郁的民用卷色彩（t3mujinpack）
+
+# KODAK Elite Color 200
+Bright consumer colour
+= 明快的民用卷色彩
+
+# KODAK Elite Color 400
+Everyday colour, more speed
+= 日常色彩，感光度更高
+
+# FUJIFILM Pro 160C
+Crisp colour, cool and clean
+= 色彩清爽，冷调干净
+
+# FUJIFILM Pro 400H
+Airy pastels, fourth colour layer
+= 通透淡雅，第四感色层
+
+# FUJIFILM Pro 800Z
+Night portraits, soft palette
+= 夜间人像，色调柔和
+
+# FUJIFILM Reala 100
+Natural colour, fine grain
+= 自然色彩，细腻颗粒
+
+# FUJIFILM Superia 100
+Clean daylight colour
+= 干净的日光色彩
+
+# FUJIFILM Superia 200
+Fuji greens, everyday snaps
+= 富士绿，日常随拍
+
+# FUJIFILM Superia 400
+Green shadows, everyday snaps
+= 暗部偏绿，日常随拍
+
+# FUJIFILM Superia 800
+Indoor speed, Fuji colour
+= 室内够快，富士色彩
+
+# FUJIFILM Superia 1600
+Night snaps, bold grain
+= 夜晚随拍，颗粒粗犷
+
+# FUJIFILM X-TRA 800
+Fast all-rounder, cool shadows
+= 高感全能，暗部偏冷
+
+# AGFA Vista 200
+Warm reds, holiday colour
+= 暖红色调，度假色彩
+
+# AGFA Ultra 100
+Saturated, punchy Agfa colour
+= 高饱和，浓郁的爱克发色彩
+
+# FUJIFILM Classic Neg
+Fuji Classic Neg recipe: hard tones, teal shadow
+= 富士 Classic Neg 配方：硬调，青色暗部
+
+# FUJIFILM Velvia 50
+Vivid slide film, hard contrast
+= 鲜艳的反转片，高反差
+
+# FUJIFILM Velvia 100
+Rich colour, softer than the 50
+= 色彩浓郁，比 50 柔和
+
+# FUJIFILM Provia 100F
+Neutral slide, balanced colour
+= 中性反转片，色彩均衡
+
+# FUJIFILM Provia 400F
+Fast slide, clean colour
+= 高感反转片，色彩干净
+
+# FUJIFILM Provia 400X
+Fast slide, finer grain
+= 高感反转片，颗粒更细
+
+# FUJIFILM Astia 100F
+Soft slide film for skin
+= 柔和的反转片，适合肤色
+
+# FUJIFILM Sensia 100
+Bright consumer slide
+= 明快的民用反转片
+
+# FUJIFILM Classic Chrome
+Fuji Classic Chrome: muted documentary colour
+= 富士 Classic Chrome：低饱和的纪实色彩
+
+# KODAK Kodachrome 25
+Legendary fine grain, deep reds
+= 传奇的细颗粒，深沉的红
+
+# KODAK Kodachrome 64
+Magazine colour of the 70s
+= 70 年代的杂志色彩
+
+# KODAK Kodachrome 200
+Faster Kodachrome, warm grain
+= 更快的 Kodachrome，暖调颗粒
+
+# KODAK Ektachrome E100GX
+Warm, gentle Ektachrome
+= 温暖柔和的 Ektachrome
+
+# KODAK Ektachrome E100VS
+Very saturated Ektachrome
+= 高饱和的 Ektachrome
+
+# KODAK Elite Chrome 200
+Everyday Kodak slide
+= 日常的柯达反转片
+
+# KODAK Elite Chrome 400
+Fast Kodak slide, more grain
+= 高感柯达反转片，颗粒更粗
+
+# KODAK ExtraColor 100
+Extra saturated Kodak slide
+= 超高饱和的柯达反转片
+
+# AGFA Precisa 100
+Cool, crisp Agfa slide
+= 冷调清爽的爱克发反转片
+
+# FUJIFILM Acros 100
+Fine grain, deep blacks
+= 细腻颗粒，深邃的黑
+
+# KODAK Tri-X 400
+Gritty contrast, street classic
+= 粗粝反差，街拍经典
+
+# ILFORD HP5 Plus
+Classic B&W, forgiving latitude
+= 经典黑白，宽容度高
+
+# KODAK T-MAX 100
+Ultra fine grain, smooth tones
+= 颗粒极细，影调平滑
+
+# KODAK T-MAX 400
+Sharp, modern B&W
+= 锐利的现代黑白
+
+# KODAK T-MAX P3200
+Push-ready, grainy nights
+= 适合增感，颗粒感夜景
+
+# KODAK BW400CN
+Chromogenic B&W, smooth grain
+= 彩色工艺黑白，颗粒平滑
+
+# KODAK HIE Infrared
+Infrared impression, white leaves
+= 红外效果，树叶发白
+
+# ILFORD Delta 100
+Fine, sharp modern B&W
+= 细腻锐利的现代黑白
+
+# ILFORD Delta 400
+Smooth grain at 400
+= 400 度也有平滑颗粒
+
+# ILFORD Delta 3200
+Pushes into the dark
+= 增感拍进黑暗
+
+# ILFORD FP4 Plus
+Classic medium speed B&W
+= 经典中速黑白
+
+# ILFORD Pan F Plus
+Slow, super fine grain
+= 低感光度，颗粒超细
+
+# ILFORD HPS 800
+Fast classic Ilford
+= 高感经典伊尔福
+
+# ILFORD XP2 Super
+C-41 B&W, smooth tones
+= C-41 黑白，影调平滑
+
+# FUJIFILM Neopan 1600
+Fast and contrasty B&W
+= 高感高反差黑白
+
+# AGFA APX 25
+Very fine, slow Agfa B&W
+= 颗粒极细的低感爱克发黑白
+
+# AGFA APX 100
+Classic Agfa B&W
+= 经典爱克发黑白
+
+# ROLLEI Retro 80S
+Extended red, dark skies
+= 红光延伸，天空深暗
+
+# ROLLEI Retro 100 Tonal
+Soft tonal B&W
+= 影调柔和的黑白
+
+# ROLLEI Ortho 25
+Orthochromatic: reds go dark
+= 正色片：红色变暗
+
+# ROLLEI Infrared 400
+Infrared impression, bright leaves
+= 红外效果，树叶明亮
+
+# LUMIX L.Monochrome D
+Panasonic's L.Monochrome D curve: bright, dynami
+= 松下 L.单色D 曲线：明亮、动感
+
+# CINESTILL 800T
+Cine film look, soft lifted colour (t3mujinpack)
+= 电影胶片感，柔和提亮的色彩（t3mujinpack）
+
+# CINESTILL 50D
+Crisp daylight cine colour (t3mujinpack)
+= 清爽的日光电影色彩（t3mujinpack）
+
+# KODAK Vision3 250D
+Kodak Vision3 250D recipe: soft daylight negativ
+= 柯达 Vision3 250D 配方：柔和的日光型负片
+
+# KODAK Vision3 500T
+Kodak Vision3 500T recipe: cool, soft tungsten n
+= 柯达 Vision3 500T 配方：冷调柔和的灯光型负片
+
+# FUJIFILM Eterna 250D
+Fuji Eterna recipe: flat, muted cinema colour
+= 富士 Eterna 配方：平淡低饱和的电影色彩
+
+# NOVA LAB Bleach Bypass
+Bleach bypass recipe: silver-retained, hard and 
+= 跳漂白配方：留银，硬调低饱和
+
+# KODAK Vision 2383
+Kodak Vision 2383 print film: cinema release pri
+= 柯达 Vision 2383 拷贝片：影院放映拷贝色彩
+
+# FUJIFILM Eterna-CP 3513
+Fuji Eterna-CP 3513 print film: cooler cinema pr
+= 富士 Eterna-CP 3513 拷贝片：偏冷的影院拷贝
+
+# LOMOGRAPHY Redscale 100
+Shot through the back: red-orange
+= 从片基背面曝光：红橙色调
+
+# KODAK Elite 100 X-Pro
+Slide in C-41: wild contrast
+= 反转片走 C-41：反差狂野
+
+# FUJIFILM Superia 200 X-Pro
+Cross-processed, yellow highlights
+= 交叉冲洗，高光偏黄
+
+# LOMOGRAPHY X-Pro Slide 200
+Cross-process blues and yellows
+= 交叉冲洗的蓝与黄
+
+# POLAROID 600 (PX-680)
+Polaroid 600 (PX-680): soft instant colour
+= 宝丽来 600（PX-680）：柔和的即显色彩
+
+# KODAK Aerochrome
+Aerochrome recipe: foliage turns red, false-colo
+= Aerochrome 配方：植被变红，假彩色红外
+
+# NOVA LAB Linear
+Sensor-linear output (inverse of the Standard cu
+= 传感器线性输出（标准曲线的逆运算）
+
+# NOVA LAB Night
+Brighter shadows for dark scenes
+= 提亮暗部，适合暗光场景
+
+# LUMIX Standard
+Camera Standard (reference)
+= 相机「标准」（参照）
+
+# LUMIX Vivid
+Camera Vivid
+= 相机「鲜艳」
+
+# LUMIX Natural
+Camera Natural
+= 相机「自然」
+
+# LUMIX Scenery
+Camera Scenery: greens and blues
+= 相机「风景」：绿与蓝
+
+# LUMIX Portrait
+Camera Portrait: soft skin
+= 相机「人物」：柔和肤色
+
+# LUMIX Monochrome
+Camera Monochrome (Standard curve)
+= 相机「单色」（标准曲线）
+
+# LUMIX L.Monochrome
+Camera L.Monochrome curve (rich blacks)
+= 相机「L.单色」曲线（浓郁黑色）
+
+# LUMIX Cinelike D
+Hidden style 8: flat cinema curve
+= 隐藏风格 8：平坦的电影曲线
+
+# LUMIX Cinelike V
+Hidden style 9: contrasty cinema curve
+= 隐藏风格 9：高反差电影曲线
+
+# LUMIX Like709
+BT.709 OETF, grey at 41 %, hard clip (no knee)
+= BT.709 OETF，灰位 41 %，硬截断（无拐点）
+
+# LUMIX HLG
+HLG OETF, grey at 38 % (BT.2408); no HDR flag in
+= HLG OETF，灰位 38 %（BT.2408）；不带 HDR 标记
+
+# LUMIX V-709
+Panasonic VLog_to_V709 LUT on a V-Log encode
+= 在 V-Log 编码上套松下 VLog_to_V709 LUT
+
+# LUMIX V-Log L
+V-Log L curve + V-Gamut LUT. Expose at -1 2/3 EV
+= V-Log L 曲线 + V-Gamut LUT，曝光 -1 2/3 EV
+
+# LUMIX V-Log L 709
+V-Log L + lift LUT, 709 colour. -1 2/3 EV
+= V-Log L + 提亮 LUT，709 色彩，-1 2/3 EV

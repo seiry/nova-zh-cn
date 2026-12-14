@@ -1108,7 +1108,7 @@ static void draw_lut(void)
     if (tc.down && tc.mode == M_SCRUB) { char c[12]; fmt_int(c, ui_lut_strength); s_cat(c, "%"); ui_bubble(clampi(tc.x, 60, PV_X - 60), row_y(tc.id & 0xfff) + 4, c); }
 }
 /* ---------------------------------------------------------------- film shelf (fos_shelf.c) */
-static const char *film_desc(int f) { if (f <= 0) return "No film: the camera's own Photo Style"; const filmspec *s = can_spec(f); return s->desc[0] ? s->desc : look_get(f)->desc; }
+static const char *film_desc(int f) { if (f <= 0) return "No film: the camera's own Photo Style"; const filmspec *s = can_spec(f); return tr_card(s->desc[0] ? s->desc : look_get(f)->desc); }
 static void draw_static(int alpha)
 {
     int tw = -30;
@@ -1232,7 +1232,7 @@ static void draw_detail(void)
     detail_curve(CARD_X + 24, CARD_Y + 296, CARD_W - 48, 64);
     upper(b, film_brand(f), sizeof b); g_textb(&F_XS, x, 92, b, C_ACCENT, 64);
     g_textb_fit(&F_LG, x, 128, film_name(f), C_TEXT, 0, 360);
-    b[0] = 0; s_cat(b, s->process); s_cat(b, tr("  ·  ISO ")); fmt_int(t, s->iso); s_cat(b, t); s_cat(b, "  ·  "); s_cat(b, f > n_looks ? "Card" : s->kind);
+    b[0] = 0; s_cat(b, tr(s->process)); s_cat(b, tr("  ·  ISO ")); fmt_int(t, s->iso); s_cat(b, t); s_cat(b, "  ·  "); s_cat(b, tr(f > n_looks ? "Card" : s->kind));
     g_textb_fit(&F_SM, x, 154, b, C_TEXT2, 0, 360);
     ui_wrap(&F_SM, film_desc(f), x, 178, 360, 20, C_TEXT3, 0, 2);
     g_textb(&F_XS, x, 228, "CHARACTER", C_TEXT3, 48); g_fill(x, 236, 340, 1, C_LINE);
@@ -1250,7 +1250,7 @@ static void draw_detail(void)
       ui_button(x + 186, 354, 170, 56, "Fine-tune", 0, kf && dt_focus, pid == HT(T_DTBTN, 1));
       ui_hit(x - 6, 340, 182, 84, HT(T_DTBTN, 0), 0); ui_hit(x + 186 - 6, 340, SCR_W - (x + 180), 84, HT(T_DTBTN, 1), 0); }
     b[0] = 0; if (f > 0 && lutf) { s_cat(b, "3D LUT \""); s_cat(b, feat_film_var_name(f, dt_var(f))); s_cat(b, "\""); if (feat_film_nvar(f)) { s_cat(b, "  ·  "); fmt_int(t, feat_film_nvar(f)); s_cat(b, t); s_cat(b, tr(" variants in Fine-tune")); } }
-    else if (f > 0) { s_cat(b, "NOVA look \""); s_cat(b, look_get(f)->name); s_cat(b, "\"  ·  ‹ › previous / next film"); } else s_cat(b, tr("No film: whatever Photo Style the camera is set to"));
+    else if (f > 0) { s_cat(b, tr("NOVA look \"")); s_cat(b, look_get(f)->name); s_cat(b, tr("\"  ·  ‹ › previous / next film")); } else s_cat(b, tr("No film: whatever Photo Style the camera is set to"));
     g_textb_fit(&F_SM, x, HINTS_Y - 12, b, C_TEXT3, 0, SCR_W - x - 20);
     if (!touch_mode) { hint h[] = { { "<>", "Film", K_RIGHT }, { "^v", "Button", K_DOWN }, { "SET", dt_focus ? "Fine-tune" : loaded ? "Unload" : "Load", K_MENU }, { "Fn2", "Back", K_FN2 } }; ui_hints(h, 4); }
 }

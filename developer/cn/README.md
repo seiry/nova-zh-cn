@@ -11,7 +11,8 @@
 定义这些常规名字，中文时转给本目录的引擎，否则转给 `real_*`。`gfx.c`、`menu.c`、`pages.c`、`s9menu.c`、
 `feat.c` 照旧调用 `tr()` / `i18n_glyph()` / `i18n_tick()`，不需要知道外挂存在。升级上游时重跑一次构建即可。
 
-上游改动只有文本路径上的四处，都与语言无关。除了原本就溢出的长帮助，英文和其它语言的画面逐像素不变：
+上游改动都在文本路径上，与语言无关。除了原本就溢出的长帮助，英文和其它语言的画面逐像素不变（`test/cnperf`、
+`test/cnfilm` 逐字节比对）：
 
 * `i18n.h` 多一个 `i18n_adv16()`：量宽度时问字宽，不取字形。上游实现恒返回 0（它的字形包常驻 RAM）。
 * `gfx.c` 的 `text16()` 和 `s9menu.c` 的 `txt_raw()`：码位高于字体自带的最大码位（`g_font_top()`）就不再
@@ -20,13 +21,18 @@
   解码遇到被截断的多字节序列时停在结束符上。
 * `s9menu.c` 的 `draw_help()`：帮助太长时依次缩到 SX_COND、SX_SMALL 字号，并裁在 DISP. 按钮上方。原来英文的
   长帮助（如 Min. shutter speed）就会压住按钮，现在中英文都留在框里。
+* `ui.c` 的 `ui_wrap()`：也可以在汉字之间断行（规则同上，`cjk_breaks_before()` 放在 `gfx.c`）。原来中文帮助
+  只能在拉丁词前后的空格处断行，没有空格就整句截成一行加“…”，或者冲出右侧预览框。
+* `i18n.h` 多一个 `tr_card()`：画得很少、不值得常驻 RAM 的文字（胶片简介）用它取译文，上游实现就是 `tr()`。
+  `menu.c` 的 `film_desc()` 改走 `tr_card()`；详情页的工艺、类型和底部提示补上了 `tr()`。
 
 ## 目录
 
-    cn/lang/zh.txt            中文翻译（上游 lang/<code>.txt 的格式，765 条，全部已译）
+    cn/lang/zh.txt            中文翻译（上游 lang/<code>.txt 的格式，常驻 RAM）
+    cn/lang/zh_card.txt       96 条胶片简介的译文，只放在卡上，见下文“卡上字符串”
     cn/fonts/                 梦源黑体（Dream Han Sans CN）裁剪后的子集，OFL 1.1
-    cn/tools/subset_font.py   字体裁剪：zh.txt 用到的字 + 固件文案用到的字，共 926 个，每字重 11 MB -> 261 KB
-    cn/tools/mkzh.py          生成 a:\NOVAZH.BIN（字符串表 + 字形库 + 索引）
+    cn/tools/subset_font.py   字体裁剪：译文和固件文案用到的字，每字重 11 MB -> 272 KB（源字体 Dream Han Sans 3.01）
+    cn/tools/mkzh.py          生成 a:\NOVAZH.BIN（字符串表 + 字形库 + 索引 + 卡上字符串）；子集缺字会直接报错
     cn/tools/zh_verify.py     按固件的方式读回 NOVAZH.BIN，逐字形与字体重新渲染比对
     cn/src/cn.c               运行时：翻译查表、字形按需读卡、字形缓存
     cn/src/cn_hooks.c         把 tr() / i18n_*() 接到中文引擎或上游实现
@@ -62,12 +68,15 @@
 ## 内存占用（实测，v1.3 release，2026-12-15）
 
     arena（_end 0x8ff200 到 0x90a800）  46592 B      build-cn.sh 会打印真实值（v1.2 相同）
-      strtab    778 x 6             4668 B
-      pool      译文（UTF-8）       19372 B
-      cpfreq    码位表 926 x 2      1852 B
+      strtab    785 x 6             4710 B
+      pool      译文（UTF-8）       19420 B
+      cpfreq    码位表 967 x 2      1934 B
       slots     256 x 12            3072 B
       --------------------------------------
-      字形 arena（含预读）          17600 B      约 55 个 30 px 字形
+      字形 arena（含预读）          17408 B      约 54 个 30 px 字形
+
+    不在 arena 里：胶片简介的两条缓存（BSS 208 B）。冷路径（加载、预读、读简介）用 minsize 编译，
+    省下的代码正好抵掉它，arena 与加简介之前相同。
 
 **这块 RAM 就是 payload 的剩余空间：payload 每多 1 KB 代码，字形缓存就少 1 KB。** 缓存满时先压紧，
 再淘汰最久没画过的字（槽位留墓碑，探测链不断）；预读的字也是普通条目，最先让位。一屏真正要画的字比缓存
@@ -96,6 +105,21 @@ release 剩余 RAM 低于 45568 B 时告警。给 payload 加功能前先用 `te
 
 预读只占 arena 的八分之一：它的作用是把"首帧要画 ~180 个字"从 180 次 open 变成每个字号一次连续读；
 留太多会挤掉工作集，留太少首帧慢一点但很快回本。
+
+## 卡上字符串（胶片简介）
+
+胶片架和详情页每卷胶片下面那行简介（`src/filmdb.c` 的 desc，96 条）一屏只出现一条，常驻 RAM 却要 ~5 KB，
+会把 S9 菜单推过上面那道读卡悬崖。所以它们的译文（`cn/lang/zh_card.txt`）只放在 NOVAZH.BIN 末尾的卡上字符串区：
+
+    header v2   比 v1 多 8 B：u32 card_off, u16 card_n, u16 card_rec（= 96）
+    card_off    card_n x u32 id（英文 FNV-1a，升序），再 card_n 条 96 B 记录，每条以 NUL 结尾
+
+`menu.c` 的 `film_desc()` 调 `tr_card()`。中文时先查常驻表，查不到再看两条缓存；都没有才开卡：分块扫 id 表、
+读一条记录，进缓存。翻页 A、B、A 只读两次卡；卡上也没有的英文（卡里的自定义风格）同样记进缓存，不会每帧读卡。
+读卡失败沿用字形的处理：这一帧先显示英文，500 ms 后重试。v1 的字库照样能加载，只是简介保持英文。
+
+`mkzh.py` 会核对 filmdb.c 的每条简介都有译文（英文按字节比对：mkfilms.py 把简介截在 48 字节，有的末尾带空格），
+译文短于 96 字节；`subset_font.py` 把这些字也裁进字体子集，缺字时 `mkzh.py` 直接停下。
 
 ## 为什么字库比译文多出 324 个字
 
@@ -126,9 +150,13 @@ release 剩余 RAM 低于 45568 B 时告警。给 payload 加功能前先用 `te
 读卡次数是**整个 200 帧累计**，不是每帧：一屏的字形装进缓存后就不再读卡（前提是装得下，见上一节）。
 这里的“读卡”是取一个字形：一次 open、两次 seek + read、一次 close。
 
-`test/cnperf/run.sh` 把当前代码和修复前的提交放在同一组界面上对比读卡次数、截图（逐字节）、帧耗时，
-检查长帮助在中英文下都不压住 DISP. 按钮，并在 AddressSanitizer 下跑帮助框。`NOVACN_FAILIO=<n>` 让加载后的 n 次
-open 失败，`NOVACN_SHORTREAD=<k>` 让每第 k 次字形读取少一个字节，`NOVACN_NOPREFILL=1` 关掉预读。
+`test/cnperf/run.sh` 把当前代码和修复前的提交放在同一组界面上对比读卡次数、截图（逐字节）、帧耗时，检查长帮助
+在中英文下都不压住 DISP. 按钮，并在 AddressSanitizer 下跑帮助框。`NOVACN_FAILIO=<n>` 让加载后的 n 次 open 失败
+（`NOVACN_FAILFROM=<m>` 先放过 m 次），`NOVACN_SHORTREAD=<k>` 让每第 k 次字形读取少一个字节，`NOVACN_NOPREFILL=1`
+关掉预读。
+
+`test/cnfilm/run.sh` 走遍 7 个胶片架的 97 卷胶片（架上和详情页），核对简介全部是中文、英文画面与基线逐字节相同，
+并测读卡失败、损坏的记录（AddressSanitizer）、v1 字库和中文断行。两个脚本都要 `PY=<带 Pillow 的 python>` 打包字库。
 
 ## 构建
 

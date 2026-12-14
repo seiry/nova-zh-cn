@@ -7,8 +7,9 @@ The strings still travel the usual way -- the runtime copies them into RAM once 
 
 File layout (little endian):
 
-    header 40 B   'NZH1' u16 version u8 nfonts u8 pad u16 ncp u16 nstr
+    header 48 B   'NZH1' u16 version(2) u8 nfonts u8 pad u16 ncp u16 nstr
                   u32 strtab_off u32 pool_off u32 pool_len u32 cp_off u32 font_off u32 file_len u32 crc32
+                  u32 card_off u16 card_n u16 card_rec          (version 1 ends before these: no card strings)
     strtab        nstr x {u32 id, u16 off}   sorted by id (id = FNV-1a of the English UTF-8, as gen/mkstrings.py)
     pool          UTF-8, each string NUL-terminated
     cp            u16[ncp]  code points in *frequency* order (most used first); the glyph blobs follow the same order,
@@ -16,13 +17,15 @@ File layout (little endian):
     per font      20 B {u8 id, u8 px, u16 n, u32 idx_off, u32 blob_off, u32 blob_len, u16 hot_n, u16 pad}
                   idx:  n x {u32 off4, u16 len, u8 by, u8 h}
                   blob: 4-bit RLE, exactly gfx.c's format, 4-aligned
+    card strings  card_n x u32 id (sorted), then card_n x card_rec B records, each NUL-terminated UTF-8
+                  cn/lang/zh_card.txt: translations drawn too rarely to keep in RAM, read by tr_card() one at a time
 
 Every character in the set is exactly one em wide (verified for all of them at every size), and bx is always 0, so a
 glyph needs only by/h/w(=px)/adv16(=px*16). That is what lets the runtime *measure* text without touching the card.
 
 usage: python3 cn/tools/mkzh.py [-o out/NOVAZH.BIN] [--report out/cn/zh_report.txt] [--hot N]
 """
-import argparse, os, struct, sys, zlib
+import argparse, os, re, struct, sys, zlib
 from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__)); CN = os.path.dirname(HERE); MOD = os.path.dirname(CN)
@@ -64,6 +67,16 @@ def parse_zh(path):
             tr[key] = unesc(line[2:]); key = None; continue
         key = unesc(line)
     return tr
+
+
+CARD_REC = 96   # cn/src/cn.c CN_CREC
+BLANK_OK = '\u3000'   # the ideographic space
+
+
+def film_taglines():
+    """The film shelf's taglines exactly as src/filmdb.c holds them (gen/mkfilms.py cuts them at 48 bytes)."""
+    txt = open(os.path.join(MOD, 'src', 'filmdb.c'), encoding='utf-8').read()
+    return [m.group(1) for m in re.finditer(r'^ \{"(?:[^"\\]|\\.)*","(?:[^"\\]|\\.)*","(?:[^"\\]|\\.)*","((?:[^"\\]|\\.)*)"', txt, re.M)]
 
 
 def english():
@@ -120,6 +133,22 @@ def main():
     ents = sorted((fnv(k.encode()), v.encode()) for k, v in tr.items())
     if len({e[0] for e in ents}) != len(ents):
         sys.exit('id collision')
+    card = parse_zh(os.path.join(CN, 'lang', 'zh_card.txt'))
+    tags = film_taglines()
+    if len(tags) < 90:
+        sys.exit('src/filmdb.c: found only %d taglines, the table format changed' % len(tags))
+    missing = [t for t in tags if t not in card]
+    if missing:
+        sys.exit('cn/lang/zh_card.txt: %d film taglines have no translation, e.g. %r' % (len(missing), missing[:3]))
+    both = [k for k in card if k in tr]
+    if both:
+        sys.exit('cn/lang/zh_card.txt: also in zh.txt (resident wins, drop one): %r' % both[:3])
+    cents = sorted((fnv(k.encode()), v.encode()) for k, v in card.items())
+    if len({e[0] for e in cents} | {e[0] for e in ents}) != len(cents) + len(ents):
+        sys.exit('id collision in the card strings')
+    long_ = [(k, len(v)) for k, v in card.items() if len(v.encode()) >= CARD_REC]
+    if long_:
+        sys.exit('cn/lang/zh_card.txt: translations must stay under %d bytes: %r' % (CARD_REC, long_[:3]))
 
     # characters, most used first (ties by code point: reproducible)
     cnt = Counter(c for v in tr.values() for c in v if ord(c) >= 0x2e80)
@@ -127,12 +156,12 @@ def main():
     # rows it does not translate (match == 2), and on a body set to Chinese that title is Chinese; without these
     # glyphs it comes out as "?". Count 0 keeps them behind every character zh.txt actually uses.
     n_extra = 0
-    for c in chars_from_extra():
+    for c in sorted({c for v in card.values() for c in v if ord(c) >= 0x2e80} | chars_from_extra()):
         if c not in cnt:
             cnt[c] = 0
             n_extra += 1
     if n_extra:
-        print('%d extra characters for the firmware\'s own titles (cn/lang/extra_chars.txt)' % n_extra)
+        print('%d extra characters for the card strings and the firmware\'s own titles (cn/lang/extra_chars.txt)' % n_extra)
     chars = [c for c, _ in sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))]
     occ = sum(cnt.values())
     cps = [ord(c) for c in chars]
@@ -154,6 +183,8 @@ def main():
             if w != px:
                 sys.exit('%s: %s is %d px wide, expected the em width %d' % (name, c, w, px))
             im = Image.new('L', (w, h), 0); ImageDraw.Draw(im).text((-bb[0], -bb[1]), c, font=f, fill=255)
+            if c not in BLANK_OK and not im.getbbox():
+                sys.exit('%s: %s (U+%04X) draws nothing: the subset face lacks it, run cn/tools/subset_font.py' % (name, c, ord(c)))
             r = rle([round(p * 15 / 255) for p in im.tobytes()])
             off4 = (len(blob)) // 4
             if len(r) > 1023 or off4 > 0x3ffff:
@@ -166,7 +197,7 @@ def main():
 
     # assemble
     nfonts = len(FONTS)
-    strtab_off = 40
+    strtab_off = 48
     pool_off = strtab_off + len(tab)
     cp_off = pool_off + len(pool)
     cp_blob = struct.pack('<%dH' % len(cps), *cps)
@@ -177,18 +208,20 @@ def main():
         recs += struct.pack('<BBHIIIHH', fid, px, len(cps), pos + len(body), pos + len(body) + len(idx),
                             len(blob), min(a.hot, len(cps)), 0)
         body += idx + blob
-    data = bytes(tab) + pool + cp_blob + bytes(recs) + bytes(body)
-    total = 40 + len(data)
-    hdr = b'NZH1' + struct.pack('<HBBHHIIIIIII', 1, nfonts, 0, len(cps), len(ents),
-                                strtab_off, pool_off, len(pool), cp_off, font_off, total, 0)
-    hdr = hdr[:36] + struct.pack('<I', zlib.crc32(hdr + data) & 0xffffffff)
-    assert len(hdr) == 40
+    card_off = pos + len(body)
+    cblob = b''.join(struct.pack('<I', h) for h, _ in cents) + b''.join(v + b'\0' * (CARD_REC - len(v)) for _, v in cents)
+    data = bytes(tab) + pool + cp_blob + bytes(recs) + bytes(body) + cblob
+    total = 48 + len(data)
+    hdr = b'NZH1' + struct.pack('<HBBHHIIIIIIIIHH', 2, nfonts, 0, len(cps), len(ents),
+                                strtab_off, pool_off, len(pool), cp_off, font_off, total, 0, card_off, len(cents), CARD_REC)
+    hdr = hdr[:36] + struct.pack('<I', zlib.crc32(hdr + data) & 0xffffffff) + hdr[40:]
+    assert len(hdr) == 48
     os.makedirs(os.path.dirname(a.out) or '.', exist_ok=True)
     open(a.out, 'wb').write(hdr + data)
 
     lines = ['NOVAZH.BIN: %d strings, %d characters (%d occurrences), %d fonts, %d bytes'
              % (len(ents), len(cps), occ, nfonts, total),
-             '  strings: table %d B + pool %d B' % (len(tab), len(pool)),
+             '  strings: table %d B + pool %d B resident, %d card strings %d B' % (len(tab), len(pool), len(cents), len(cblob)),
              '  font    px  glyphs     blob     hot %d chars   all' % a.hot]
     for (name, px, n, bl, hn, hb, tb) in report:
         lines.append('  %-7s %2d  %5d  %7d B   %5d = %6d B  %6d B' % (name, px, n, bl, hn, hb, tb))
