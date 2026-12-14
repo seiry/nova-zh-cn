@@ -5,8 +5,8 @@
  *
  *   strtab   nstr x {u32 id, u16 offset}   sorted by FNV-1a of the English text, exactly like src/i18n.c
  *   pool     the UTF-8 translations                       (~19 KB)
- *   slot     256 probe entries {tag, gi, off, len, by, h}
- *   gblob    the RLE bytes the slots point at: a prefilled hot prefix, then scratch for the rest
+ *   slot     256 probe entries {tag, gi, off, len, by, h, used}
+ *   gblob    the RLE bytes the slots point at, packed; the glyphs drawn longest ago are evicted first
  *
  * Measuring text never touches the card: every character in the set is one em wide, so the advance is px*16 and a
  * missing glyph only matters when it is actually drawn. Drawing a glyph that is not cached costs two small reads
@@ -20,6 +20,7 @@
 #include "unhook.h"
 
 #ifdef CN_HOST
+#include <stdlib.h>
 int  cn_io_open(const char *path); int cn_io_read(void *dst, u32 n); int cn_io_seek(u32 off); void cn_io_close(void);
 #else
 #define cn_io_open  p_fopen
@@ -37,9 +38,11 @@ typedef struct { u8 id, px; u16 n; u32 idx, blob, blob_len; u16 hot; } cnf_t;
 /* tg = tag << 16 | gi, tag = font id + 1 (0 = empty). The glyph index used to be 10 bits, which silently stopped
  * caching the moment the pack grew past 1024 characters: the top bit of gi spilled into the tag, probe() then saw a
  * different font and refetched the glyph on every frame. 16 bits costs 1 KiB of slot table and removes the cliff. */
-typedef struct { u32 tg; u16 off, len; u8 by, h; } cslot;
+typedef struct { u32 tg; u16 off, len; u8 by, h; u16 used; } cslot;   /* used: clk() at the last draw */
 #define SLOT_TAG(e) ((e)->tg >> 16)
 #define SLOT_GI(e)  ((e)->tg & 0xffff)
+#define TOMB 0xffffu                     /* an evicted entry: probing walks past it, insertion reuses it */
+#define SLOT_LIVE(e) (SLOT_TAG(e) && SLOT_TAG(e) != TOMB)
 
 static const u8 *strtab; static u16 nstr;
 static const char *pool;
@@ -47,11 +50,17 @@ static const u16 *cpfreq; static u16 ncp;          /* code points, most used fir
 static cnf_t fnt[8]; static u8 nfnt;
 static signed char fmap[8];                        /* font id -> record in fnt[]; -1 = no Chinese store for it */
 static cslot *slot;
-static u8 *gblob; static u32 gcap, gused, ghot;
-static int loaded; static u32 gen = 1;
+static u8 *gblob; static u32 gcap, gused;
+static int loaded, io_held; static u32 gen = 1;
 static glyph g_tmp;
 volatile u32 cn_stats[8];
-u32 cn_diag[6];                                    /* arena / hot / scratch cap / peak / live / lookups, for the host */
+u32 cn_diag[6];                                    /* arena / prefill / glyph cap / peak / live / lookups, for the host */
+static u16 clk(void) { return (u16)(cn_diag[5] >> 8); }   /* ticks every 256 glyph lookups, ~1/7 of a home-screen frame */
+static void slot_put(cslot *e, int id, int gi, u32 off, u16 len, u8 by, u8 h)
+{
+    e->tg = (u32)(id + 1) << 16 | (u32)gi; e->off = (u16)off; e->len = len; e->by = by; e->h = h; e->used = clk();
+}
+static void slot_kill(cslot *e) { e->tg = TOMB << 16; e->len = 0; }
 
 extern const font F_XS, F_SM, F_MD, F_MDB, F_LG, F_ROW, F_XL, F_S9L;
 static const glyph *fkey(int i) { static const font *const F[8] = { &F_XS, &F_SM, &F_MD, &F_MDB, &F_LG, &F_ROW, &F_XL, &F_S9L }; return F[i]->g; }
@@ -63,7 +72,10 @@ static int font_id(const font *f)
 }
 
 #ifdef CN_HOST
-static u8 host_arena[51712] __attribute__((aligned(64)));   /* the SD-boot payload's free RAM (measured, cn/build-cn.sh) */
+#ifndef CN_HOST_ARENA
+#define CN_HOST_ARENA 47616              /* the v1.3 release payload's free RAM, as cn/build-cn.sh prints it */
+#endif
+static u8 host_arena[CN_HOST_ARENA] __attribute__((aligned(64)));
 static u8 *arena_base(u32 *len) { *len = sizeof host_arena; return host_arena; }
 #else
 extern char _end[];
@@ -80,8 +92,8 @@ static u32 fnv(const char *s) { u32 h = 0x811c9dc5u; while (*s) h = (h ^ (u8)*s+
 
 void cn_unload(void)
 {
-    strtab = 0; pool = 0; cpfreq = 0; nstr = ncp = 0; nfnt = 0;
-    slot = 0; gblob = 0; gcap = gused = ghot = 0; loaded = 0; gen++;
+    io_held = 0; strtab = 0; pool = 0; cpfreq = 0; nstr = ncp = 0; nfnt = 0;
+    slot = 0; gblob = 0; gcap = gused = 0; loaded = 0; gen++;
 }
 
 /* ---- glyph cache ---- */
@@ -102,23 +114,18 @@ static int find_gi(unsigned cp)
     return -1;
 }
 /* Direct mapping meant two glyphs that hashed to the same entry evicted each other on every single frame -- 90
- * distinct glyphs cost 18870 card reads. Linear probing removes the eviction: a glyph only ever leaves the table when
- * the table is full, and then the home slot gives way (which may orphan a probe chain; that self-heals with one read
- * and only happens under load). */
+ * distinct glyphs cost 18870 card reads. Linear probing removes that; eviction leaves a tombstone, so the chains of
+ * the glyphs behind it stay reachable. Only a full probe window gives the home slot away. */
 static cslot *probe(int id, unsigned cp, int *hit)
 {
-    u32 h = slot_of(id, cp), i = h;
+    u32 h = slot_of(id, cp), i = h; cslot *tomb = 0;
     for (int n = 0; n < CN_PROBE; n++, i = (i + 1) & (CN_NSLOT - 1)) {
         cslot *e = &slot[i];
-        if (!SLOT_TAG(e)) { *hit = 0; return e; }
+        if (!SLOT_TAG(e)) { *hit = 0; return tomb ? tomb : e; }
+        if (SLOT_TAG(e) == TOMB) { if (!tomb) tomb = e; continue; }
         if (SLOT_TAG(e) == (u16)(id + 1) && cpfreq[SLOT_GI(e)] == cp) { *hit = 1; return e; }
     }
-    *hit = 0; return &slot[h];
-}
-static void scratch_reset(void)
-{
-    for (int i = 0; i < CN_NSLOT; i++) if (SLOT_TAG(&slot[i]) && slot[i].off >= ghot) slot[i].tg = 0;
-    gused = ghot; cn_stats[6]++;
+    *hit = 0; return tomb ? tomb : &slot[h];
 }
 /* Glyphs come and go in a screen's working set, and a replacement is rarely the same size as what it replaces, so the
  * arena collects holes. Measured on the home screen: 78 live glyphs worth 11 KB sat in a full 36 KB arena, and the
@@ -127,11 +134,11 @@ static void scratch_reset(void)
 static void mv(u8 *d, const u8 *s, u32 n) { if (d < s) { for (u32 i = 0; i < n; i++) d[i] = s[i]; } else { for (u32 i = n; i--;) d[i] = s[i]; } }
 static void compact(void)
 {
-    u32 w = ghot, last = 0, live = 0; int have = 0;
+    u32 w = 0, last = 0, live = 0; int have = 0;
     for (;;) {
         int best = -1; u32 bo = 0xffffffffu;
         for (int i = 0; i < CN_NSLOT; i++) { const cslot *e = &slot[i];
-            if (!SLOT_TAG(e) || e->off < ghot) continue;
+            if (!SLOT_LIVE(e) || !e->len) continue;
             if ((have && e->off <= last) || e->off >= bo) continue;
             bo = e->off; best = i; }
         if (best < 0) break;
@@ -139,31 +146,51 @@ static void compact(void)
         if (e->off != w) mv(gblob + w, gblob + e->off, len);
         e->off = (u16)w; w += (len + 3) & ~3u; last = bo; have = 1; live++;
     }
-    gused = w; cn_diag[4] = live | ((w - ghot) << 10);
+    gused = w; cn_diag[4] = live | (w << 10);
+}
+/* A screen's glyphs are drawn every frame, the previous screen's are not: when the arena is full, the glyphs drawn
+ * longest ago go first. Clearing the whole cache instead made a working set 1 KB too big reload in every frame. */
+static int make_room(u32 need)
+{
+    if (gused + need <= gcap) return 1;
+    compact();
+    u32 live = gused; u16 now = clk();
+    while (live + need > gcap) {
+        cslot *old = 0; u16 worst = 0;
+        for (int i = 0; i < CN_NSLOT; i++) { cslot *x = &slot[i];
+            if (!SLOT_LIVE(x) || !x->len) continue;
+            u16 age = (u16)(now - x->used); if (!old || age > worst) { old = x; worst = age; } }
+        if (!old) return 0;
+        live -= ((u32)old->len + 3) & ~3u; slot_kill(old); cn_stats[6]++;
+    }
+    compact();
+    return gused + need <= gcap;
 }
 static int fetch(int id, int gi, cslot *e)
 {
-    const cnf_t *F = &fnt[fmap[id]]; u8 ib[8]; int ok = 0;
+    const cnf_t *F = &fnt[fmap[id]]; u8 ib[8]; int ok = 0, io_err = 1;
     /* the platform has one sequential stream at a time (src/plat.h), and it is not ours to keep: open per glyph */
-    if (cn_io_open(CN_PATH)) return 0;
+    if (cn_io_open(CN_PATH)) { io_held = 1; return 0; }
     if (!cn_io_seek(F->idx + (u32)gi * 8) && cn_io_read(ib, 8) == 8) {
+        io_err = 0;
         u32 o4 = rd32(ib); u16 ln = rd16(ib + 4);
         if (ln && ln <= 1023 && o4 * 4 + ln <= F->blob_len) {
-            u32 need = (ln + 3) & ~3u, dst = 0;
+            u32 need = (ln + 3) & ~3u, dst = 0, gused0 = gused; int have = 0, reuse = 0;
             /* overwrite the entry being evicted when it is big enough: a replacement then costs no space at all */
-            if (SLOT_TAG(e) && e->off >= ghot && (((u32)e->len + 3) & ~3u) >= need) dst = e->off;
-            else {
-                if (gused + need > gcap) compact();
-                if (gused + need > gcap) scratch_reset();       /* genuinely more than the arena holds */
-                if (gused + need <= gcap) { dst = gused; gused += need; }
-            }
-            if (dst && !cn_io_seek(F->blob + o4 * 4) && cn_io_read(gblob + dst, ln) == (int)ln) {
-                e->tg = (u32)(id + 1) << 16 | (u32)gi; e->off = (u16)dst; e->len = ln; e->by = ib[6]; e->h = ib[7];
+            if (SLOT_LIVE(e) && e->len && (((u32)e->len + 3) & ~3u) >= need) { dst = e->off; have = reuse = 1; }
+            else if (make_room(need)) { dst = gused; gused += need; have = 1; gused0 = dst; }
+            if (have) io_err = cn_io_seek(F->blob + o4 * 4) || cn_io_read(gblob + dst, ln) != (int)ln;
+            if (have && !io_err) {
+                slot_put(e, id, gi, dst, ln, ib[6], ib[7]);
                 cn_stats[4]++; cn_stats[7]++; ok = 1;
+            } else if (have) {
+                if (reuse) slot_kill(e);                          /* its bytes may be half overwritten */
+                else gused = gused0;
             }
         }
     }
     cn_io_close();
+    if (io_err) io_held = 1;                                  /* card busy or gone: no more opens until cn_io_retry() */
     return ok;
 }
 const glyph *cn_glyph(const font *f, unsigned cp, const u8 **blob)
@@ -172,17 +199,36 @@ const glyph *cn_glyph(const font *f, unsigned cp, const u8 **blob)
     int id = font_id(f); if (id < 0 || fmap[id] < 0) return 0;
     int hit = 0; cslot *e = probe(id, cp, &hit);
     cn_diag[5]++;
-    if (!hit) {
-        int gi = find_gi(cp); if (gi < 0) return 0;
+    if (!hit || !e->len) {
+        int gi = hit ? (int)SLOT_GI(e) : find_gi(cp); if (gi < 0) return 0;
         cn_stats[3]++;
-        if (!fetch(id, gi, e)) return 0;
-    } else cn_stats[2]++;
+        if (io_held || !fetch(id, gi, e)) {                 /* in the pack, card not readable now: blank, same width */
+            g_tmp.off = 0; g_tmp.bx = 0; g_tmp.by = 0; g_tmp.w = 0; g_tmp.h = 0;
+            g_tmp.adv16 = (unsigned short)(fnt[fmap[id]].px * 16); *blob = gblob; return &g_tmp;
+        }
+    } else { cn_stats[2]++; e->used = clk(); }
     const cnf_t *F = &fnt[fmap[id]];
     g_tmp.off = 0; g_tmp.bx = 0; g_tmp.by = (signed char)e->by; g_tmp.w = F->px; g_tmp.h = e->h;
     g_tmp.adv16 = (unsigned short)(F->px * 16);
     *blob = gblob + e->off;
     return &g_tmp;
 }
+
+/* Every glyph in the pack is one em wide, so measuring needs no bytes. A glyph measured but not drawn is entered with
+ * len 0: the next measurement is a probe, and drawing it later fetches into that entry. */
+int cn_adv16(const font *f, unsigned cp)
+{
+    if (!loaded || cp < 0x2e80) return 0;
+    int id = font_id(f); if (id < 0 || fmap[id] < 0) return 0;
+    int hit = 0; cslot *e = probe(id, cp, &hit);
+    if (!hit) {
+        int gi = find_gi(cp); if (gi < 0) return 0;
+        if (SLOT_LIVE(e) && e->len) return fnt[fmap[id]].px * 16;   /* never evict drawn bytes to measure */
+        slot_put(e, id, gi, 0, 0, 0, 0);
+    }
+    return fnt[fmap[id]].px * 16;
+}
+void cn_io_retry(void) { io_held = 0; }
 
 /* ---- strings ---- */
 /* No pointer-keyed memo here on purpose. Callers do pass reusable buffers (menu.c builds a tile's subtitle into one
@@ -200,20 +246,29 @@ const char *cn_tr(const char *en)
 
 /* ---- loading ---- */
 static const u16 CN_HOT[8] = { 40, 24, 24, 32, 8, 40, 0, 24 };   /* F_XS F_SM F_MD F_MDB F_LG F_ROW F_XL F_S9L */
-/* The hot prefix is a compromise: it turns "the first frame draws ~180 glyphs" into one contiguous read per font
- * instead of ~180 opens, but every byte it keeps is a byte the working set cannot. An eighth of the space is enough
- * for the most common characters of a face and leaves the rest for whatever the current screen actually draws -- which
- * is what decides whether the cache stops fetching after the first frame. */
+/* The hot prefix turns the first frame's most common glyphs into one contiguous read per font instead of an open each.
+ * They are ordinary entries stamped at load time, so they are the first to go when a screen needs the space. */
 static void prefill(void)
 {
+#ifdef CN_HOST
+    if (getenv("NOVACN_NOPREFILL")) return;
+#endif
     u8 ib[CN_HOTMAX * 8];
     u32 per = gcap / 8 / (nfnt ? nfnt : 1);
     for (int k = 0; k < nfnt; k++) {
         cnf_t *F = &fnt[k];
-        int hot = CN_HOT[F->id]; if (hot > F->hot) hot = F->hot; if (hot > CN_HOTMAX) hot = CN_HOTMAX;
+        if (F->id >= 8) continue;
+        int hot = CN_HOT[F->id]; if (hot > F->hot) hot = F->hot; if (hot > CN_HOTMAX) hot = CN_HOTMAX; if (hot > ncp) hot = ncp;
         if (hot <= 0) continue;
         u32 nb = (u32)hot * 8;
         if (cn_io_seek(F->idx) || cn_io_read(ib, nb) != (int)nb) continue;
+        int sound = 0;                                      /* entries the pack generator would write: ordered, disjoint */
+        for (u32 end = 0; sound < hot; sound++) {
+            u32 o4 = rd32(ib + sound * 8), ln = rd16(ib + sound * 8 + 4);
+            if (!ln || ln > 1023 || o4 >= 0x4000000u || o4 * 4 < end || o4 * 4 + ln > F->blob_len) break;
+            end = o4 * 4 + ln;
+        }
+        if (sound < hot) continue;                         /* a damaged index: fetch these on demand instead */
         while (hot > 0) {                                  /* the largest prefix that fits this font's share */
             u32 bytes = (rd32(ib + (hot - 1) * 8) * 4 + rd16(ib + (hot - 1) * 8 + 4) + 3) & ~3u;
             if (bytes <= per && gused + bytes <= gcap) break;
@@ -224,12 +279,10 @@ static void prefill(void)
         if (cn_io_seek(F->blob) || cn_io_read(gblob + gused, bytes) != (int)bytes) continue;
         for (int i = 0; i < hot; i++) {
             u32 o4 = rd32(ib + i * 8); u16 ln = rd16(ib + i * 8 + 4);
-            if (!ln || o4 * 4 + ln > F->blob_len) continue;
             int hit; cslot *e = probe(F->id, cpfreq[i], &hit);
-            e->tg = (u16)((F->id + 1) << 10 | i); e->off = (u16)(gused + o4 * 4);
-            e->len = ln; e->by = ib[i * 8 + 6]; e->h = ib[i * 8 + 7];
+            slot_put(e, F->id, i, gused + o4 * 4, ln, ib[i * 8 + 6], ib[i * 8 + 7]);
         }
-        gused += bytes; ghot = gused; cn_stats[5] += bytes; cn_diag[1] = ghot;
+        gused += bytes; cn_stats[5] += bytes; cn_diag[1] = gused;
     }
 }
 /* ---- one-shot diagnostic: what characters does the firmware's own text actually use? ----
@@ -287,7 +340,7 @@ int cn_load(void)
                 for (int i = 0; i < nf; i++) if (fnt[i].id < 8) fmap[fnt[i].id] = (signed char)i;
                 strtab = st; pool = plp; cpfreq = cps; nstr = ns; ncp = nc; nfnt = nf;
                 slot = sl; for (int i = 0; i < CN_NSLOT; i++) sl[i].tg = 0;
-                gblob = A + off; gcap = alen - off; gused = ghot = 0;
+                gblob = A + off; gcap = alen - off; gused = 0;
                 cn_diag[0] = alen; cn_diag[2] = gcap;
                 if (gcap > 0xffff) gcap = 0xffff;          /* slot offsets are u16 */
                 prefill();

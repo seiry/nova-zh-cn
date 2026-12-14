@@ -117,20 +117,30 @@ static int find(const font *f, unsigned cp)
     for (int i = 0; i < f->n; i++) if (f->cp[i] == cp) return i;
     return -1;
 }
+unsigned next_cp(const char **s)
+{
+    const u8 *p = (const u8 *)*s; unsigned c = *p++; int n = utf8_want((u8)c);
+    if (n > 1 && utf8_len(*s) < n) { *s += utf8_len(*s); return '?'; }
+    if (n == 4) c = ((c & 7) << 18) | ((p[0] & 63) << 12) | ((p[1] & 63) << 6) | (p[2] & 63);
+    else if (n == 3) c = ((c & 15) << 12) | ((p[0] & 63) << 6) | (p[1] & 63);
+    else if (n == 2) c = ((c & 31) << 6) | (p[0] & 63);
+    *s += n; return c;
+}
+/* the highest code point a font holds: a Chinese letter is above it and skips the table scan in find() */
+unsigned g_font_top(const font *f)
+{
+    static const font *seen[16]; static unsigned top[16]; static int n;
+    for (int i = 0; i < n; i++) if (seen[i] == f) return top[i];
+    unsigned t = 0; for (int i = 0; i < f->n; i++) if (f->cp[i] > t) t = f->cp[i];
+    if (n < 16) { seen[n] = f; top[n++] = t; }
+    return t;
+}
 static int qmark(const font *f) { for (int i = 0; i < f->n; i++) if (f->cp[i] == '?') return i; return 0; }
 static const comp *comp_of(const font *f, unsigned cp)
 {
     int lo = 0, hi = f->ncomp;
     while (lo < hi) { int m = (lo + hi) >> 1; if (f->cc[m].cp == cp) return &f->cc[m]; if (f->cc[m].cp < cp) lo = m + 1; else hi = m; }
     return 0;
-}
-static unsigned next_cp(const char **s)
-{
-    const u8 *p = (const u8 *)*s; unsigned c = *p++;
-    if (c >= 0xf0) { c = ((c & 7) << 18) | ((p[0] & 63) << 12) | ((p[1] & 63) << 6) | (p[2] & 63); p += 3; }
-    else if (c >= 0xe0) { c = ((c & 15) << 12) | ((p[0] & 63) << 6) | (p[1] & 63); p += 2; }
-    else if (c >= 0xc0) { c = ((c & 31) << 6) | (p[0] & 63); p += 1; }
-    *s = (const char *)p; return c;
 }
 static int kern_of(const font *f, int a, int b)
 {
@@ -156,10 +166,11 @@ static void glyph_draw(const glyph *g, const u8 *blob, int x, int ytop, u32 c)
 }
 static int text16(const font *f, int x, int ytop, const char *s, u32 c, int track, int draw)
 {
-    int pen = x * 16, prev = -1, any = 0;
+    int pen = x * 16, prev = -1, any = 0; unsigned top = g_font_top(f);
     if (draw && (ytop >= cy1 + 6 || ytop + f->height + 4 <= cy0)) draw = 0;      /* line outside this band: only measure (marks may rise ~6 px) */
     while (*s) {
-        unsigned cp = next_cp(&s); const u8 *blob = asset_blob; const glyph *g, *mk = 0; glyph mg; int gi = find(f, cp);
+        unsigned cp = next_cp(&s); const u8 *blob = asset_blob; const glyph *g, *mk = 0; glyph mg; int gi = cp > top ? -1 : find(f, cp);
+        if (gi < 0 && !draw) { int a = i18n_adv16(f, cp); if (a) { pen += a + track; prev = -1; any = 1; continue; } }
         if (gi < 0) {
             const comp *cm = f->ncomp ? comp_of(f, cp) : 0;
             if (cm) { gi = cm->base; mg = f->cmark[cm->mark]; mg.bx = cm->bx; mg.by = cm->by; mk = &mg; }

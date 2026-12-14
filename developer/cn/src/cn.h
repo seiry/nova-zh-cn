@@ -19,10 +19,12 @@ void cn_tick(void);                      /* the real i18n_tick(): (re)load on a 
 int  cn_active(void);                    /* 1 = Chinese strings and glyphs are live */
 const char *cn_tr(const char *en);       /* translation, or en */
 const glyph *cn_glyph(const font *f, unsigned cp, const u8 **blob);   /* CJK glyph, or 0 */
+int  cn_adv16(const font *f, unsigned cp);   /* advance of a pack glyph without reading it, or 0 */
+void cn_io_retry(void);                  /* lift the hold on card reads that a failed fetch set */
 u32  cn_generation(void);
 int  cn_nlangs(void);                    /* real count + 1 */
 const char *cn_lang_name(int i);
 int  cn_wanted(void);
 void cn_unload(void);
 extern volatile u32 cn_stats[8];         /* 0 loads 1 failures 2 hits 3 misses 4 card reads 5 prefill bytes
-                                            6 scratch resets 7 glyphs drawn-from-card */
+                                            6 evictions 7 glyphs drawn-from-card */

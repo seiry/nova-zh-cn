@@ -4,6 +4,14 @@
 #define RGB(r,g,b)  (0xff000000u | ((u32)(r) << 16) | ((u32)(g) << 8) | (u32)(b))
 #define RGBA(r,g,b,a) (((u32)(a) << 24) | ((u32)(r) << 16) | ((u32)(g) << 8) | (u32)(b))
 #define ALPHA(c,a) (((c) & 0xffffffu) | ((u32)(a) << 24))
+static inline int utf8_want(u8 c) { return c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : c >= 0xc0 ? 2 : 1; }
+static inline int utf8_len(const char *p)   /* bytes of the character at p, never past the terminator */
+{
+    int n = utf8_want((u8)*p);
+    for (int i = 1; i < n; i++) if (!p[i]) return i;
+    return n;
+}
+unsigned next_cp(const char **s);                   /* the one UTF-8 decoder: a cut sequence reads as '?' */
 extern u32 *g_fb;                                   /* 720x480 back buffer, 0xAARRGGBB */
 void g_init(u32 *backbuffer);
 void g_band(u32 *buf, int y0, int h);                 /* render rows y0..y0+h into buf (row 0 of buf = y0) */
@@ -16,6 +24,7 @@ void g_rframe(int x, int y, int w, int h, int r, int t, u32 c);
 void g_vgrad(int x, int y, int w, int h, u32 top, u32 bottom);
 int  g_text(const font *f, int x, int y, const char *s, u32 c);      /* y = top of line; returns advance */
 int  g_text_w(const font *f, const char *s);
+unsigned g_font_top(const font *f);       /* highest code point the font holds */
 void g_text_r(const font *f, int xr, int y, const char *s, u32 c);   /* right aligned */
 void g_text_c(const font *f, int xc, int y, const char *s, u32 c);   /* centred */
 void g_icon(const icon *set, int id, int x, int y, u32 c);

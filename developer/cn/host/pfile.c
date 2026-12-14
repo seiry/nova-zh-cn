@@ -20,8 +20,23 @@ static const char *map(const char *path)
     return path;
 }
 
-int cn_io_open(const char *path) { f = fopen(map(path), "rb"); return f ? 0 : -1; }
-int cn_io_read(void *dst, u32 n) { return f ? (int)fread(dst, 1, n, f) : -1; }
+/* NOVACN_FAILIO=<n>: the n opens after the pack load fail, then the card answers again.
+ * NOVACN_SHORTREAD=<k>: every k-th glyph bitmap read comes back one byte short. */
+static unsigned io_opens, io_reads;
+static unsigned env_u(const char *k) { const char *v = getenv(k); return v ? (unsigned)strtoul(v, 0, 10) : 0; }
+int cn_io_open(const char *path)
+{
+    unsigned n = io_opens++;
+    if (n && n <= env_u("NOVACN_FAILIO")) return -1;
+    f = fopen(map(path), "rb"); return f ? 0 : -1;
+}
+int cn_io_read(void *dst, u32 n)
+{
+    if (!f) return -1;
+    unsigned k = env_u("NOVACN_SHORTREAD");
+    if (k && n > 8 && n < 1024 && ++io_reads % k == 0) return (int)fread(dst, 1, n - 1, f);
+    return (int)fread(dst, 1, n, f);
+}
 int cn_io_seek(u32 off) { return f && !fseek(f, (long)off, SEEK_SET) ? 0 : -1; }
 void cn_io_close(void) { if (f) fclose(f); f = 0; }
 
@@ -31,11 +46,11 @@ extern u32 cn_diag[6];
 static void cn_host_stats(void)
 {
     if (!getenv("NOVACN_STATS")) return;
-    fprintf(stderr, "cn: loads %u fail %u | glyph hits %u misses %u | card reads %u | prefill %u B | resets %u\n",
+    fprintf(stderr, "cn: loads %u fail %u | glyph hits %u misses %u | card reads %u | prefill %u B | evictions %u\n",
             cn_stats[0], cn_stats[1], cn_stats[2], cn_stats[3], cn_stats[4], cn_stats[5], cn_stats[6]);
     fprintf(stderr, "cn: arena %u B | hot %u B | scratch cap %u B | %u glyph lookups", cn_diag[0], cn_diag[1], cn_diag[2], cn_diag[5]);
     if (cn_diag[4]) fprintf(stderr, " | last compaction packed %u glyphs into %u B", cn_diag[4] & 1023, cn_diag[4] >> 10);
-    fprintf(stderr, "\n");
+    fprintf(stderr, "\ncn: io opens %u\n", io_opens);
 }
 
 /* NOVACN_LANG=6 starts with the camera set to one of its Chinese variants (see host/nm_mock.c) */

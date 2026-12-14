@@ -8,6 +8,7 @@
  * If upstream ever adds an entry point to i18n.h, add it here and in cn_hooks.c. */
 #define tr               real_tr
 #define i18n_glyph       real_i18n_glyph
+#define i18n_adv16       real_i18n_adv16
 #define i18n_init        real_i18n_init
 #define i18n_tick        real_i18n_tick
 #define i18n_lang        real_i18n_lang

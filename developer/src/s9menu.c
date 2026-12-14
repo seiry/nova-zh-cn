@@ -112,14 +112,6 @@ static int find_g(const font *f, unsigned cp)
     for (int i = 0; i < f->n; i++) if (f->cp[i] == cp) return i;
     return -1;
 }
-static unsigned next_cp(const char **s)
-{
-    const u8 *p = (const u8 *)*s; unsigned c = *p++;
-    if (c >= 0xf0) { c = ((c & 7) << 18) | ((p[0] & 63) << 12) | ((p[1] & 63) << 6) | (p[2] & 63); p += 3; }
-    else if (c >= 0xe0) { c = ((c & 15) << 12) | ((p[0] & 63) << 6) | (p[1] & 63); p += 2; }
-    else if (c >= 0xc0) { c = ((c & 31) << 6) | (p[0] & 63); p += 1; }
-    *s = (const char *)p; return c;
-}
 static int kern16(const font *f, int a, int b) { if (!f->kp) return 0; for (int i = f->ks[a]; i < f->ks[a + 1]; i++) if (f->kp[i].b == b) return f->kp[i].k; return 0; }
 static u8 gbuf[64 * 48];
 /* one glyph 1:1 (the F_S9* glyph data live in asset_blob_s9, not in gfx.c's asset_blob) */
@@ -172,10 +164,11 @@ static void glyph_scaled(const glyph *g, const u8 *blob, int x16, int ytop, u32 
 /* text with the baseline at `base`; sx/sy in 1/256; track in 1/16 px. Returns the advance. draw = 0: measure only */
 static int txt_raw(const font *f, int x, int base, const char *s, u32 c, int sx, int sy, int draw)
 {
-    int pen = x * 16, prev = -1, ytop = base - f->ascent * sy / 256;
+    int pen = x * 16, prev = -1, ytop = base - f->ascent * sy / 256; unsigned top = g_font_top(f);
     if (draw) { int cx0, cy0, cx1, cy1; g_getclip(&cx0, &cy0, &cx1, &cy1); if (ytop >= cy1 || ytop + f->height * sy / 256 + 4 <= cy0) draw = 0; }
     while (*s) {
-        unsigned cp = next_cp(&s); int gi = find_g(f, cp); const u8 *blob = asset_blob_s9; const glyph *g;
+        unsigned cp = next_cp(&s); int gi = cp > top ? -1 : find_g(f, cp); const u8 *blob = asset_blob_s9; const glyph *g;
+        if (gi < 0 && !draw) { int a = i18n_adv16(f, cp); if (a) { pen += a * sx / 256; prev = -1; continue; } }
         if (gi >= 0) g = &f->g[gi];
         else { g = i18n_glyph(f, cp, &blob); if (!g) { gi = '?' - 32 < f->n ? '?' - 32 : 0; g = &f->g[gi]; blob = asset_blob_s9; } }   /* phase 4: Cyrillic / Greek from the language's pack */
         if (prev >= 0 && gi >= 0) pen += kern16(f, prev, gi) * sx / 256;
@@ -1009,12 +1002,28 @@ static void draw_popup(void)
     }
     scrollbar(x0 + w - 16, top + 10, h - 20, ov_scroll, 8, ov_n);
 }
+static int cjk_breaks_before(const char *p, int len)
+{
+    static const char no_start[] = "\xef\xbc\x8c\xe3\x80\x82\xe3\x80\x81\xef\xbc\x9b\xef\xbc\x9a\xef\xbc\x9f\xef\xbc\x81\xef\xbc\x89\xe3\x80\x8d\xe3\x80\x8f\xe3\x80\x8b";   /* ，。、；：？！）」』》 */
+    if (len != 3) return 0;
+    const char *q0 = p; if (next_cp(&q0) < 0x2e80) return 0;
+    for (const char *q = no_start; *q; q += 3) if (q[0] == p[0] && q[1] == p[1] && q[2] == p[2]) return 0;
+    return 1;
+}
 static int wrap_lines(const char *s, int maxw, int sx, const char **starts, int *lens, int maxl)
 {
     int n = 0; const char *p = s;
     while (*p && n < maxl) {
         const char *line = p, *brk = 0; char t[160]; int k = 0;
-        while (*p && *p != '\n') { t[k] = *p; t[k + 1] = 0; if (*p == ' ') brk = p; if (k > 2 && txt_raw(&F_S9L, 0, 0, t, 0, sx, sx, 0) > maxw && brk) { p = brk; break; } k++; p++; if (k > 150) break; }
+        while (*p && *p != '\n') {
+            int len = utf8_len(p), k0 = k;
+            if (k + len > 150) break;
+            if (*p == ' ' || (k && cjk_breaks_before(p, len))) brk = p;
+            for (int i = 0; i < len; i++) t[k++] = p[i];
+            t[k] = 0;
+            if (k0 > 2 && txt_raw(&F_S9L, 0, 0, t, 0, sx, sx, 0) > maxw && brk) { p = brk; break; }
+            p += len;
+        }
         starts[n] = line; lens[n] = (int)(p - line); n++;
         if (*p == ' ' || *p == '\n') p++;
     }
@@ -1026,6 +1035,22 @@ static void draw_lines(const char *s, int x, int y, int maxw, int lh, u32 c, int
     for (int i = 0; i < n; i++) { char t[160]; int k = 0; for (; k < ln[i] && k < 159; k++) t[k] = st[i][k]; t[k] = 0;
         int w = centre ? txt_raw(&F_S9L, 0, 0, t, 0, sx, sx, 0) : 0; txt_raw(&F_S9L, centre ? x - w / 2 : x, y + i * lh, t, c, sx, sx, 1); }
 }
+/* The help box holds four 30 px lines above its DISP. control; longer help is laid out at the largest scale that ends
+ * above it, once per message rather than in every band of every frame. */
+#define HELP_LINES 8
+static struct { char key[160]; u32 gen; int sx, n; const char *st[HELP_LINES]; int ln[HELP_LINES]; } hl;
+static int help_base(int sx) { return 10 + 28 * sx / 256; }
+static void help_layout(int maxw, int last_base)
+{
+    const char *s = tr(msg_buf); u32 g = i18n_generation();
+    if (hl.n && hl.gen == g && s_eq(hl.key, msg_buf)) return;
+    static const short SX[3] = { 256, SX_COND, SX_SMALL };
+    for (int k = 0; k < 3; k++) {
+        hl.sx = SX[k]; hl.n = wrap_lines(s, maxw, hl.sx, hl.st, hl.ln, HELP_LINES);
+        if (help_base(hl.sx) + (hl.n - 1) * 42 * hl.sx / 256 <= last_base) break;
+    }
+    s_cpy(hl.key, msg_buf, sizeof hl.key); hl.gen = g;
+}
 static void draw_help(void)
 {
     int x0 = 258, x1 = 704, h = 208, rt = ov_row >= 0 ? row_top(ov_row) : 100, y0 = rt + pitch2() / 2 + 2;
@@ -1034,7 +1059,11 @@ static void draw_help(void)
     if (y0 < 46) y0 = 46;
     if (!band_hit(y0, y0 + h)) return;
     g_fill(x0, y0, x1 - x0, h, C9_BG); frame9(x0, y0, x1 - x0, h, 0, 2, C9_FRAME);
-    draw_lines(msg_buf, x0 + 12, y0 + 38, x1 - x0 - 24, 42, C9_TEXT, 0, 256);
+    help_layout(x1 - x0 - 24, 164);
+    g_clip(x0 + 2, y0 + 2, x1 - x0 - 4, h - 36);
+    for (int i = 0; i < hl.n; i++) { char t[160]; int k = 0; for (; k < hl.ln[i] && k < 159; k++) t[k] = hl.st[i][k]; t[k] = 0;
+        txt_raw(&F_S9L, x0 + 12, y0 + help_base(hl.sx) + i * 42 * hl.sx / 256, t, C9_TEXT, hl.sx, hl.sx, 1); }
+    g_noclip();
     frame9(x1 - 86, y0 + h - 34, 80, 28, 0, 2, C9_FRAME); small(x1 - 80, y0 + h - 13, "DISP.", C9_TEXT);
     g_line(x1 - 26, y0 + h - 27, x1 - 14, y0 + h - 13, 2, C9_TEXT); g_line(x1 - 26, y0 + h - 13, x1 - 14, y0 + h - 27, 2, C9_TEXT);
 }

@@ -5,7 +5,7 @@
 #   FW=13 sh cn/build-cn.sh        -> out/cn/cam13/GX80LDR_nova.BIN (firmware 1.3, release) + out/cn/cam13/test/
 #   FLAVOUR=test sh cn/build-cn.sh -> only the test flavour
 #
-# Upstream is not edited. The module list, the test symbols and the compiler flags are read out of ../build.sh so the
+# Upstream carries only the text-path hooks listed in cn/README.md. The module list, the test symbols and the compiler flags are read out of ../build.sh so the
 # two builds cannot drift apart, and the only difference is the substitution of three files for one:
 #
 #   src/i18n.c            -> cn/src/i18n_renamed.c   the same file, #included with its public symbols renamed to real_*
@@ -65,7 +65,7 @@ cd "$ROOT"
 one() {   # $1 = flavour (release|test), $2 = output dir
     T=$(mktemp -d -p .); FX=""; LU=""
     if [ "$1" = test ]; then FX="-DNOVA_TEST"; for s in $TESTSYMS; do LU="$LU -u $s"; done; fi
-    for f in $LIST; do X=""; case $f in s9menu|natmenu) X="-Os";; esac      # build.sh's own rule: the S9 tables are huge
+    for f in $LIST; do X=""; case $f in s9menu|natmenu|shutsnd) X="-Os";; esac      # build.sh's own rule: the S9 tables are huge
         clang $CF $FX $X -c src/$f.c -o $T/$f.o & done
     for f in $CN;    do clang $CF $FX -Os -c $f -o $T/$(basename $f .c).o & done
     wait
@@ -79,6 +79,8 @@ one() {   # $1 = flavour (release|test), $2 = output dir
     FREE=$((0x90a800 - 0x$END))
     echo "fw$FW $1: $(stat -c %s $2/GX80LDR_nova.BIN) B GX80LDR_nova.BIN; _end 0x$END, $FREE B of free RAM for the glyph cache"
     [ "$FREE" -ge 20480 ] || echo "     WARNING: only $FREE B free; the engine wants ~20 KB of glyph arena to stay quiet"
+    [ "$1" != release ] || [ "$FREE" -ge 45568 ] ||
+        echo "     WARNING: $FREE B free; S9 pages start reloading glyphs every frame below ~45.5 KB (test/cnperf/run.sh, cn/README.md)"
 }
 
 [ "$FLAVOUR" = test ] || one release "$OUT"

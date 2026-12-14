@@ -13,6 +13,7 @@
 
 extern const char *real_tr(const char *en);
 extern const glyph *real_i18n_glyph(const font *f, unsigned cp, const u8 **blob);
+extern int real_i18n_adv16(const font *f, unsigned cp);
 extern void real_i18n_init(void);
 extern void real_i18n_tick(void);
 extern int  real_i18n_lang(void);
@@ -31,6 +32,7 @@ static void real_forget(void)
 void cn_init(void) { want_last = -1; cn_tick(); }
 void cn_tick(void)
 {
+    cn_io_retry();
     int w = cn_wanted(); if (!w) w = real_i18n_wanted();
     if (w == want_last) return;                        /* like the real one: no retry until the wish changes */
     want_last = w;
@@ -45,6 +47,8 @@ const glyph *i18n_glyph(const font *f, unsigned cp, const u8 **blob)
     if (cn_active()) { const glyph *g = cn_glyph(f, cp, blob); if (g) return g; }
     return real_i18n_glyph(f, cp, blob);
 }
+
+int i18n_adv16(const font *f, unsigned cp) { return cn_active() ? cn_adv16(f, cp) : real_i18n_adv16(f, cp); }
 
 void i18n_init(void)
 {
