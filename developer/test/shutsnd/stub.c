@@ -25,3 +25,7 @@ int p_fread(void *dst, u32 len)
 }
 
 void p_fclose(void) { stub_file_open = 0; }
+
+u8 p_peek8(u32 a) { return *(volatile u8 *)a; }
+void p_code_patch(u32 addr, const u8 *b, u32 n) { for (u32 i = 0; i < n; i++) ((volatile u8 *)addr)[i] = b[i]; }
+u32 p_call(u32 fn, u32 a0, u32 a1, u32 a2, u32 a3) { return ((u32 (*)(u32, u32, u32, u32))fn)(a0, a1, a2, a3); }

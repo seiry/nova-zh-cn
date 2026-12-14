@@ -1,7 +1,8 @@
 # Custom electronic-shutter sound (`a:\SHUTTER.WAV`)
 
-At start-up NOVA reads `a:\SHUTTER.WAV` and makes the camera play it wherever it plays its electronic-shutter sound
-(Shutter Type ESHTR, or AUTO when it picks the electronic shutter; E-Shutter Vol not off). There is no setting yet.
+At start-up NOVA reads `a:\SHUTTER.WAV` and makes the camera play it after every still: the firmware plays it itself
+for the electronic shutter, NOVA plays it for mechanical and EFC shots. Setup > Beep > E-Shutter Vol (off / low / high)
+and E-Shutter Tone still apply; there is no NOVA setting yet. No sound while a movie records.
 
 ## File
 
@@ -24,9 +25,25 @@ At start-up NOVA reads `a:\SHUTTER.WAV` and makes the camera play it wherever it
   journal puts the rows back but the block still holds the custom sound, so NOVA points the rows at it again and says
   so: the stock sounds return only when the battery is taken out (firmware reloaded from flash).
 
+## Mechanical and EFC shutter
+
+- Every still gets a development request from builder `0x1263da` (called at `0x111c82`, once per pending shot slot) or
+  `0x249e88` (called at `0x24a624`); see `grain.c`, which patches inside both builders. NOVA redirects the two call sites
+  to trampolines (`shot_tramp_a/b`) that run `shot_note` and jump on to the builder with r0..r3, sp and lr untouched.
+- `shot_note` counts a shot only on the shooting screen (`st_ui_app() == 1`, so RAW processing and 4K Photo extraction in
+  playback stay silent), never while recording, never when `0x2b2260` says the electronic shutter is active (the firmware
+  plays its own sound then), and at most once per 100 ms (both builders for one shot).
+- NOVA's task (`shutsnd_tick`, main loop, about 30 ms) then calls `0x2bff28(E-Shutter Tone, E-Shutter Vol)` like the
+  firmware's own E-shutter path, only for volume 1 (low) or 2 (high): `0x339100` turns any other value into 0xff. The
+  hook itself never calls the sound queue, whose send (`0x2eb70`) can block.
+- Both sites are checked (stock BL to the builder, or ours) and in BL reach before either is patched; they are in the
+  warm-restart table (`mksites.py`) and the journal.
+
 ## Test
 
 `$PY test/shutsnd/emu_shutsnd.py` (needs `decrypted_v12/`, `decrypted_v13/` and the v1.3 tree from `FW=13 ./build.sh`)
 runs the module on both real program images: a 44.1 kHz stereo 24-bit file with a LIST chunk, the firmware's own lookup
 for every id, bit-exact block contents and a float-reference bound, restart without the file, a tampered row, a float
-file and a card without the file. It writes `out/test/shutsnd/block_v12.wav` / `block_v13.wav` and `report.txt`.
+file, a card without the file, and the mechanical-shutter hooks (M1..M9: argument and stack pass-through, one sound per
+shot, the debounce, electronic shutter, recording, playback, volume off, a changed site, a trampoline out of reach).
+It writes `out/test/shutsnd/block_v12.wav` / `block_v13.wav` and `report.txt`.

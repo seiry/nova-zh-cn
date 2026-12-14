@@ -2,6 +2,7 @@
  * the sound table (25 x {id, pcm, bytes, vol *, flag}) points at; ids 11..22 own one contiguous sample block. */
 #include "plat.h"
 #include "gx80.h"
+#include "gx80_state.h"
 #include "shutsnd.h"
 
 #define SND_TAB     0x00513240u
@@ -20,6 +21,19 @@
 #define FIRST_ID    11u
 #define N_IDS       12u
 #define BURST_LAST  13u
+
+#define SITE_SHOT_A     0x00111c82u   /* bl to the still development-request builder A, once per pending shot */
+#define SITE_SHOT_B     0x0024a624u   /* bl to builder B */
+#define FN_BUILD_A      0x001263dau
+#define FN_BUILD_B      0x00249e88u
+#define FN_ESHUT_ACTIVE 0x002b2260u
+#define FN_ESHUT_SOUND  0x002bff28u
+#define SET_ESHUT_VOL   0x33fu
+#define SET_ESHUT_TONE  0x340u
+#define VOL_LOW         1u
+#define VOL_HIGH        2u
+#define UI_APP_SHOOTING 1
+#define SHOT_GAP_MS     100u
 
 static const u32 stock_pcm[N_IDS] = { 0x004843c0u, 0x0048c3c0u, 0x004987c0u, 0x004834c0u, 0x0048b1c0u, 0x00496600u,
                                       0x00481900u, 0x00489640u, 0x00493800u, 0x0047ec00u, 0x00486940u, 0x0048e940u };
@@ -167,4 +181,98 @@ int shutsnd_boot(void)
     dcache_clean((void *)BLOCK_LO, BLOCK_HI - BLOCK_LO);
     table_point(bytes);
     return SHUTSND_LOADED;
+}
+
+/* Mechanical / EFC shots: the firmware plays the E-shutter sound only for the electronic shutter, so a hook on both
+ * development-request builders counts the other shots and NOVA's task plays the same sound for them. */
+const u32 shot_fn_a = FN_BUILD_A | 1u, shot_fn_b = FN_BUILD_B | 1u;
+volatile u32 shot_seq, shot_last_tick;
+static u32 shot_seen;
+static int shot_sound_on;
+
+void shot_note(void)
+{
+    u32 now = sys_ticks();
+    if (!shot_sound_on || st_ui_app() != UI_APP_SHOOTING || st_recording()) return;
+    if (shot_seq && now - shot_last_tick < SHOT_GAP_MS) return;
+    if (p_call(FN_ESHUT_ACTIVE | 1u, 0, 0, 0, 0)) return;
+    shot_last_tick = now;
+    shot_seq++;
+}
+
+__asm__(
+"  .text\n  .thumb\n  .syntax unified\n  .p2align 2\n"
+"  .global shot_tramp_a\n  .type shot_tramp_a, %function\n  .thumb_func\n"
+"shot_tramp_a:\n"
+"  push {r0, r1, r2, r3, r4, lr}\n"
+"  bl   shot_note\n"
+"  pop  {r0, r1, r2, r3, r4, lr}\n"
+"  ldr  ip, 1f\n"
+"  ldr  ip, [ip]\n"
+"  bx   ip\n"
+"  .p2align 2\n"
+"1: .word shot_fn_a\n"
+"  .global shot_tramp_b\n  .type shot_tramp_b, %function\n  .thumb_func\n"
+"shot_tramp_b:\n"
+"  push {r0, r1, r2, r3, r4, lr}\n"
+"  bl   shot_note\n"
+"  pop  {r0, r1, r2, r3, r4, lr}\n"
+"  ldr  ip, 2f\n"
+"  ldr  ip, [ip]\n"
+"  bx   ip\n"
+"  .p2align 2\n"
+"2: .word shot_fn_b\n"
+);
+void shot_tramp_a(void); void shot_tramp_b(void);
+
+static void bl_enc(u32 from, u32 to, u8 *o)
+{
+    i32 off = (i32)((to & ~1u) - (from + 4));
+    u32 s = ((u32)off >> 24) & 1, i1 = ((u32)off >> 23) & 1, i2 = ((u32)off >> 22) & 1;
+    u32 j1 = (~(i1 ^ s)) & 1, j2 = (~(i2 ^ s)) & 1;
+    u32 hi = 0xf000 | (s << 10) | (((u32)off >> 12) & 0x3ff);
+    u32 lo = 0xd000 | (j1 << 13) | (j2 << 11) | (((u32)off >> 1) & 0x7ff);
+    o[0] = (u8)hi; o[1] = (u8)(hi >> 8); o[2] = (u8)lo; o[3] = (u8)(lo >> 8);
+}
+
+static int bytes_are(u32 a, const u8 *b)
+{
+    return p_peek8(a) == b[0] && p_peek8(a + 1) == b[1] && p_peek8(a + 2) == b[2] && p_peek8(a + 3) == b[3];
+}
+
+#define BL_REACH 0x1000000
+
+static int bl_ok(u32 site, u32 fn, u32 tramp)
+{
+    u8 orig[4], mine[4];
+    i32 off = (i32)((tramp & ~1u) - (site + 4));
+    if (off < -BL_REACH || off >= BL_REACH) return 0;
+    bl_enc(site, fn, orig); bl_enc(site, tramp, mine);
+    return bytes_are(site, orig) || bytes_are(site, mine);
+}
+
+static void patch_bl(u32 site, u32 fn, u32 tramp)
+{
+    u8 orig[4], mine[4];
+    bl_enc(site, fn, orig); bl_enc(site, tramp, mine);
+    if (bytes_are(site, orig)) p_code_patch(site, mine, 4);
+}
+
+int shutsnd_hook_shots(void)
+{
+    if (!bl_ok(SITE_SHOT_A, FN_BUILD_A, (u32)shot_tramp_a) || !bl_ok(SITE_SHOT_B, FN_BUILD_B, (u32)shot_tramp_b)) return SHUTSND_E_HOOK;
+    shot_seen = shot_seq;
+    shot_sound_on = 1;
+    patch_bl(SITE_SHOT_A, FN_BUILD_A, (u32)shot_tramp_a);
+    patch_bl(SITE_SHOT_B, FN_BUILD_B, (u32)shot_tramp_b);
+    return 0;
+}
+
+void shutsnd_tick(void)
+{
+    u32 seq = shot_seq;
+    if (seq == shot_seen) return;
+    shot_seen = seq;
+    u32 vol = p_peek8(ST_S + SET_ESHUT_VOL), tone = p_peek8(ST_S + SET_ESHUT_TONE);
+    if (vol == VOL_LOW || vol == VOL_HIGH) p_call(FN_ESHUT_SOUND | 1u, tone, vol, 0, 0);
 }

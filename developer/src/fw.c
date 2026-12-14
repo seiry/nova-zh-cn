@@ -450,6 +450,7 @@ static void boot_pump(void) { if (feat_boot_chip_pending()) {   /* b19: also bef
 static void shutsnd_apply(void)
 {
     int rc = shutsnd_boot();
+    if (rc > 0 && shutsnd_hook_shots() < 0) { feat_note(tr("SHUTTER.WAV: mechanical shutter hook not as expected"), 6000); return; }
     if (rc == SHUTSND_LOADED) feat_note(tr("Shutter sound: SHUTTER.WAV loaded"), 3000);
     else if (rc == SHUTSND_KEPT) feat_note(tr("SHUTTER.WAV removed: its sound stays until the battery is out"), 6000);
     else if (rc == SHUTSND_E_TABLE) feat_note(tr("SHUTTER.WAV not used: sound table not as expected"), 6000);
@@ -502,7 +503,7 @@ static void nova_task(u32 exinf)
     if (!nova_running()) { for (;;) { S.loops++; S.heartbeat = 0; mailbox_service(); boot_led_tick(sys_ticks()); dly_tsk(50); } }   /* skipped / safe start: PC mailbox only */
     u32 last_draw = 0; int was_open = 0, dirty = 1; int up_marked = 0; u32 up_p0 = hud_get_stats()->presents, up_t0 = sys_ticks();   /* b19: bring-up done (features applied) */
     for (;;) {
-        S.loops++; S.heartbeat = 0; mailbox_service(); { extern void step_max(int, u32); u32 tu = sys_ticks(); ucam_poll(); step_max(6, tu); } (void)nova_fs_ok();   /* b20: tracks recording ends for the file gate */          /* USB webcam: host commands, deferred stop (map/webcam.md) */
+        S.loops++; S.heartbeat = 0; mailbox_service(); { extern void step_max(int, u32); u32 tu = sys_ticks(); ucam_poll(); step_max(6, tu); } (void)nova_fs_ok(); shutsnd_tick();   /* b20: tracks recording ends for the file gate */          /* USB webcam: host commands, deferred stop (map/webcam.md) */
         u32 now = sys_ticks();
         /* 4. b19: the start counts as good once bring-up is over and the main loop has run UP_SETTLE_MS with the HUD composing
          * (or UP_SETTLE_MAX_MS without it, e.g. a start in playback): a crash-loop can only come from the bring-up (hooks

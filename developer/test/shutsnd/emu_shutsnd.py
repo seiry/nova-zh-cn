@@ -7,23 +7,30 @@
   S2 power-switch restart: the journal put the table back to stock, the card no longer has SHUTTER.WAV: the sound is kept.
   S3 a table entry that is neither stock nor ours: refused, nothing written.
   S4 a 32-bit float WAV: refused, table and block untouched.
+  M1..M8 mechanical shutter: both development-request call sites are redirected to NOVA's trampolines, the firmware's
+     builder still gets r0..r3 and the stack unchanged and its result comes back; a shot on the shooting screen with the
+     electronic shutter off queues exactly one E-shutter sound (tone and volume from the settings) through NOVA's task;
+     no sound for the electronic shutter (the firmware plays it), while recording, outside the shooting screen, with
+     E-Shutter Vol off, or for the second builder of the same shot; a changed site is refused untouched.
 Artifacts: out/test/shutsnd/block_v1x.wav (what the camera would play) and report.txt.
 usage (from developer/): GX80_ROOT=... $PY test/shutsnd/emu_shutsnd.py"""
 import os, sys, struct, subprocess, tempfile
 import numpy as np
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_PROT_ALL, UC_HOOK_CODE
-from unicorn.arm_const import UC_CPU_ARM_CORTEX_A15, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
+from unicorn.arm_const import UC_CPU_ARM_CORTEX_A15, UC_ARM_REG_R3, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
 
 HERE = os.path.dirname(os.path.abspath(__file__)); MOD = os.path.abspath(HERE + '/../..')
 G = os.environ.get('GX80_ROOT', MOD + '/..'); OUT = MOD + '/out/test/shutsnd'; os.makedirs(OUT, exist_ok=True)
 CF = ['--target=armv7a-none-eabi', '-mthumb', '-mcpu=cortex-a7', '-mfloat-abi=soft', '-O3', '-ffreestanding', '-fno-builtin', '-nostdlib',
       '-fno-pic', '-mno-unaligned-access', '-ffunction-sections', '-fdata-sections', '-Wall', '-Werror']
-LINK_AT, FILE_AT, STACK_TOP, STOP = 0x6000000, 0x6400000, 0x7f00000, 0x7ff0000
-FW = {12: dict(src=MOD + '/src', sdk=MOD + '/sdk', img='decrypted_v12', tab=0x513240, lo=0x47ec00, hi=0x49ad40, look=0x339126, clean=0x43413c),
+LINK_AT, FILE_AT, STACK_TOP, STOP = 0x880000, 0x6400000, 0x7f00000, 0x7ff0000
+FW = {12: dict(src=MOD + '/src', sdk=MOD + '/sdk', img='decrypted_v12', tab=0x513240, lo=0x47ec00, hi=0x49ad40, look=0x339126, clean=0x43413c,
+               site_a=0x111c82, site_b=0x24a624, build_a=0x1263da, build_b=0x249e88, eshut=0x2b2260, sound=0x2bff28),
       13: dict(src=MOD + '/out/v13/tree/src', sdk=MOD + '/out/v13/tree/sdk13', img='decrypted_v13', tab=0x513340, lo=0x47ed00, hi=0x49ae40,
-               look=0x339206, clean=0x43423c)}
+               look=0x339206, clean=0x43423c, site_a=0x111c7a, site_b=0x24a6a8, build_a=0x1263d2, build_b=0x249f0c, eshut=0x2b230c, sound=0x2bffd4)}
+TICKS, ST_S, ST_S2, UI_APP = 0x325e8, 0x1f600c8, 0x1f5d0c8, 0x01d6dbd4
 STOCK_LEN = {11: 9600, 12: 9600, 13: 9600, 14: 3840, 15: 4608, 16: 8640, 17: 7104, 18: 7040, 19: 11776, 20: 11520, 21: 11520, 22: 20160}
-RC = {'NONE': 0, 'LOADED': 1, 'KEPT': 2, 'E_TABLE': -1, 'E_FORMAT': -2}
+RC = {'NONE': 0, 'LOADED': 1, 'KEPT': 2, 'E_TABLE': -1, 'E_FORMAT': -2, 'E_HOOK': -4}
 ok = True; report = []
 
 def check(what, cond):
@@ -62,7 +69,7 @@ def build(fw):
         o = t + '/' + os.path.basename(src) + '.o'; objs.append(o)
         subprocess.run(['clang', *CF, '-I' + c['sdk'], '-I' + c['src'], '-c', src, '-o', o], check=True)
     ld = t + '/t.ld'; open(ld, 'w').write('SECTIONS { . = %#x; .text : { *(.text*) *(.rodata*) } .data : { *(.data*) } .bss : { *(.bss*) *(COMMON) } }' % LINK_AT)
-    subprocess.run(['ld.lld', '-T', ld, '--gc-sections', '-e', 'shutsnd_boot', '-u', 'stub_file_at', *objs, '-o', t + '/t.elf'], check=True)
+    subprocess.run(['ld.lld', '-T', ld, '--gc-sections', '-e', 'shutsnd_boot', '-u', 'stub_file_at', '-u', 'shutsnd_hook_shots', '-u', 'shutsnd_tick', *objs, '-o', t + '/t.elf'], check=True)
     und = subprocess.run(['llvm-nm', '-u', t + '/t.elf'], capture_output=True, text=True).stdout.strip()
     check(f'v1.{fw}: shutsnd.c links with no undefined symbol (no libgcc helpers)', und == '')
     subprocess.run(['llvm-objcopy', '-O', 'binary', t + '/t.elf', t + '/t.bin'], check=True)
@@ -74,12 +81,18 @@ class Cam:
         self.c = FW[fw]; self.sym = sym; self.mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB); self.mu.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A15)
         self.mu.mem_map(0, 0x8000000, UC_PROT_ALL)
         self.prog = open(f"{G}/{self.c['img']}/program.plaintext.bin", 'rb').read()
-        self.mu.mem_write(0x20000, self.prog); self.mu.mem_write(LINK_AT, code)
-        self.mu.hook_add(UC_HOOK_CODE, self._clean, begin=self.c['clean'], end=self.c['clean'])
-        self.cleaned = []
-    def _clean(self, mu, addr, size, _):
-        self.cleaned.append((mu.reg_read(UC_ARM_REG_R0), mu.reg_read(UC_ARM_REG_R1)))
-        mu.reg_write(UC_ARM_REG_PC, mu.reg_read(UC_ARM_REG_LR))
+        self.mu.mem_write(0x20000, self.prog); self.mu.mem_write(LINK_AT, bytes(0x40000)); self.mu.mem_write(LINK_AT, code)
+        self.cleaned, self.sounds, self.builds = [], [], []; self.tick = 1000; self.eshut = 0
+        self._ret(self.c['clean'], lambda mu: self.cleaned.append((mu.reg_read(UC_ARM_REG_R0), mu.reg_read(UC_ARM_REG_R1))))
+        self._ret(TICKS, lambda mu: mu.reg_write(UC_ARM_REG_R0, self.tick))
+        self._ret(self.c['eshut'], lambda mu: mu.reg_write(UC_ARM_REG_R0, self.eshut))
+        self._ret(self.c['sound'], lambda mu: self.sounds.append((mu.reg_read(UC_ARM_REG_R0), mu.reg_read(UC_ARM_REG_R1))))
+        for k in ('build_a', 'build_b'):
+            self._ret(self.c[k], lambda mu, k=k: (self.builds.append((k, [mu.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP)])),
+                                                   mu.reg_write(UC_ARM_REG_R0, 0x5a5a)))
+    def _ret(self, addr, fn):
+        def h(mu, a, size, _): fn(mu); mu.reg_write(UC_ARM_REG_PC, mu.reg_read(UC_ARM_REG_LR))
+        self.mu.hook_add(UC_HOOK_CODE, h, begin=addr, end=addr)
     def u32(self, a): return struct.unpack('<I', self.mu.mem_read(a, 4))[0]
     def w32(self, a, v): self.mu.mem_write(a, struct.pack('<I', v))
     def call(self, fn, *args):
@@ -92,6 +105,19 @@ class Cam:
         if data is None: self.w32(self.sym['stub_file_len'], 0xffffffff); return
         self.mu.mem_write(FILE_AT, data); self.w32(self.sym['stub_file_at'], FILE_AT); self.w32(self.sym['stub_file_len'], len(data))
     def boot(self): return self.call(self.sym['shutsnd_boot'])
+    def w8(self, a, v): self.mu.mem_write(a, bytes([v]))
+    def bl_target(self, site):
+        h1, h2 = struct.unpack('<HH', self.mu.mem_read(site, 4))
+        s = (h1 >> 10) & 1; j1 = (h2 >> 13) & 1; j2 = (h2 >> 11) & 1; i1 = 1 - (j1 ^ s); i2 = 1 - (j2 ^ s)
+        off = (s << 24) | (i1 << 23) | (i2 << 22) | ((h1 & 0x3ff) << 12) | ((h2 & 0x7ff) << 1)
+        return site + 4 + (off - (1 << 25) if s else off) if (h1 & 0xf800) == 0xf000 and (h2 & 0xd000) == 0xd000 else None
+    def shoot(self, site):
+        regs = (0x11111111, 0x22222222, 0x33333333, 0x44444444)
+        for r, v in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3), regs): self.mu.reg_write(r, v)
+        self.mu.reg_write(UC_ARM_REG_SP, STACK_TOP - 0x40); self.mu.reg_write(UC_ARM_REG_LR, 0xdead0001)
+        n = len(self.builds); self.mu.emu_start(site | 1, site + 4, count=100000)
+        got = self.builds[n:]; return got, regs, self.mu.reg_read(UC_ARM_REG_R0), self.mu.reg_read(UC_ARM_REG_LR)
+    def tick_task(self): self.call(self.sym['shutsnd_tick'])
     def row(self, i): t = self.c['tab'] + i * 20; return self.u32(t), self.u32(t + 4), self.u32(t + 8)
     def lookup(self, i):
         self.w32(STACK_TOP + 0x100, 0xdead); self.w32(STACK_TOP + 0x104, 0xdead)
@@ -165,6 +191,59 @@ def run(fw):
     cam = Cam(fw, code, sym); cam.card(None); tb = cam.table(); rc = cam.boot()
     check(f'v1.{fw} S5: no SHUTTER.WAV on a fresh camera: nothing happens (rc {rc})', rc == RC['NONE'] and cam.table() == tb)
 
-for fw in (12, 13): run(fw)
+def mech(fw, code, sym, data):
+    c = FW[fw]
+    cam = Cam(fw, code, sym); cam.card(data)
+    orig = {k: bytes(cam.mu.mem_read(c[k], 4)) for k in ('site_a', 'site_b')}
+    check(f'v1.{fw} M1: stock call sites branch to the builders', cam.bl_target(c['site_a']) == c['build_a'] and cam.bl_target(c['site_b']) == c['build_b'])
+    check(f'v1.{fw} M1: SHUTTER.WAV loaded', cam.boot() == RC['LOADED'])
+    rc = cam.call(sym['shutsnd_hook_shots'])
+    check(f'v1.{fw} M1: hooks in (rc {rc}), sites now branch to the trampolines',
+          rc == 0 and cam.bl_target(c['site_a']) == sym['shot_tramp_a'] & ~1 and cam.bl_target(c['site_b']) == sym['shot_tramp_b'] & ~1)
+    cam.w32(UI_APP, 1); cam.w8(ST_S + 0x33f, 2); cam.w8(ST_S + 0x340, 1); cam.tick = 5000
+    got, regs, r0, lr = cam.shoot(c['site_a'])
+    check(f'v1.{fw} M2: builder A runs once with r0..r3 and sp unchanged, its result returns to the site',
+          len(got) == 1 and got[0][0] == 'build_a' and tuple(got[0][1][:4]) == regs and got[0][1][4] == STACK_TOP - 0x40 and r0 == 0x5a5a)
+    cam.tick_task()
+    check(f'v1.{fw} M2: mechanical shot -> one E-shutter sound with tone 1, volume high {cam.sounds}', cam.sounds == [(1, 2)])
+    cam.tick_task()
+    check(f'v1.{fw} M2: nothing more on the next task loop', cam.sounds == [(1, 2)])
+    cam.tick = 5040; cam.shoot(c['site_b']); cam.tick_task()
+    check(f'v1.{fw} M3: builder B for the same shot (40 ms later) adds no second sound', cam.sounds == [(1, 2)])
+    cam.tick = 5200; got, _, _, _ = cam.shoot(c['site_b']); cam.tick_task()
+    check(f'v1.{fw} M3: next shot through builder B (burst frame) -> sound', len(got) == 1 and got[0][0] == 'build_b' and cam.sounds == [(1, 2), (1, 2)])
+    n = len(cam.sounds)
+    cam.eshut = 1; cam.tick = 6000; cam.shoot(c['site_a']); cam.tick_task(); cam.eshut = 0
+    check(f'v1.{fw} M4: electronic shutter active -> no extra sound (the firmware plays its own)', len(cam.sounds) == n)
+    cam.w8(ST_S2 + 0x3d1, 1); cam.tick = 7000; cam.shoot(c['site_a']); cam.tick_task(); cam.w8(ST_S2 + 0x3d1, 0)
+    check(f'v1.{fw} M5: recording a movie -> no sound', len(cam.sounds) == n)
+    cam.w32(UI_APP, 2); cam.tick = 8000; got, _, _, _ = cam.shoot(c['site_a']); cam.tick_task(); cam.w32(UI_APP, 1)
+    check(f'v1.{fw} M6: outside the shooting screen (playback RAW processing) -> builder runs, no sound', len(got) == 1 and len(cam.sounds) == n)
+    cam.w8(ST_S + 0x33f, 0); cam.tick = 9000; cam.shoot(c['site_a']); cam.tick_task()
+    check(f'v1.{fw} M7: E-Shutter Vol off -> no sound', len(cam.sounds) == n)
+    cam.w8(ST_S + 0x33f, 1); cam.w8(ST_S + 0x340, 2); cam.tick = 10000; cam.shoot(c['site_a']); cam.tick_task()
+    check(f'v1.{fw} M7: E-Shutter Vol low, tone 3 -> sound (2, 1)', cam.sounds[n:] == [(2, 1)])
+    rc = cam.call(sym['shutsnd_hook_shots'])
+    check(f'v1.{fw} M7: hooking again keeps the trampolines (rc {rc})', rc == 0 and cam.bl_target(c['site_a']) == sym['shot_tramp_a'] & ~1)
+    cam = Cam(fw, code, sym); cam.card(data); cam.boot(); cam.mu.mem_write(c['site_b'], b'\x00\xbf\x00\xbf')
+    rc = cam.call(sym['shutsnd_hook_shots'])
+    check(f'v1.{fw} M8: a changed call site is refused, the other site is left stock (rc {rc})',
+          rc == RC['E_HOOK'] and bytes(cam.mu.mem_read(c['site_a'], 4)) == orig['site_a'])
+
+def far(fw, data):
+    global LINK_AT
+    keep = LINK_AT; LINK_AT = 0x6000000; code, sym = build(fw)
+    c = FW[fw]; cam = Cam(fw, code, sym); LINK_AT = keep; cam.card(data); cam.boot()
+    before = {k: bytes(cam.mu.mem_read(c[k], 4)) for k in ('site_a', 'site_b')}
+    rc = cam.call(sym['shutsnd_hook_shots'])
+    check(f'v1.{fw} M9: trampolines out of BL reach are refused, sites untouched (rc {rc})',
+          rc == RC['E_HOOK'] and all(bytes(cam.mu.mem_read(c[k], 4)) == before[k] for k in before))
+
+for fw in (12, 13):
+    run(fw)
+    code, sym = build(fw)
+    rate = 44100; t = np.arange(4410) / rate
+    tiny = wav(rate, 1, 16, np.stack([0.5 * np.sin(2 * np.pi * 800 * t)], axis=1))[0]
+    mech(fw, code, sym, tiny); far(fw, tiny)
 open(OUT + '/report.txt', 'w').write('\n'.join(report) + '\n')
 print('ALL PASS' if ok else 'FAILED'); sys.exit(0 if ok else 1)

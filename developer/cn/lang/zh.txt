@@ -2643,6 +2643,10 @@ Shutter sound: SHUTTER.WAV loaded
 = 快门声：已载入 SHUTTER.WAV
 
 # fw.c:454
+SHUTTER.WAV: mechanical shutter hook not as expected
+= SHUTTER.WAV：机械快门挂钩位置与预期不符
+
+# fw.c:454
 SHUTTER.WAV removed: its sound stays until the battery is out
 = SHUTTER.WAV 已移除：取出电池后才恢复原声
 
