@@ -10,6 +10,7 @@
 #include "disp.h"                                   /* night 4: display ownership */
 #include "usbcam.h"
 #include "can.h"
+#include "shutsnd.h"
 #include "fwid.h"                                  /* port13: firmware identity (v1.2 / v1.3 builds) */
 #include "g9ports.h"   /* G9P */
 #include "s9menu.h"                                 /* S9: */
@@ -446,6 +447,15 @@ static int key_hook_site_ok(void) { return p_peek32(KEY_SITE) == 0xfed2f7ffu; } 
 int nova_running(void) { return nova_boot.stage >= NB_RUNNING && nova_boot.stage < NB_SKIPPED; }
 int feat_boot_chip_pending(void);
 static void boot_pump(void) { if (feat_boot_chip_pending()) {   /* b19: also before the HUD composes (installs it) */ for (int i = 0; i < 3; i++) { ovl_tick(sys_ticks()); boot_led_tick(sys_ticks()); dly_tsk(30); } } }   /* let the GUI task present a frame of the chip */
+static void shutsnd_apply(void)
+{
+    int rc = shutsnd_boot();
+    if (rc == SHUTSND_LOADED) feat_note(tr("Shutter sound: SHUTTER.WAV loaded"), 3000);
+    else if (rc == SHUTSND_KEPT) feat_note(tr("SHUTTER.WAV removed: its sound stays until the battery is out"), 6000);
+    else if (rc == SHUTSND_E_TABLE) feat_note(tr("SHUTTER.WAV not used: sound table not as expected"), 6000);
+    else if (rc == SHUTSND_E_FORMAT) feat_note(tr("SHUTTER.WAV not used: needs a PCM WAV"), 6000);
+    else if (rc == SHUTSND_E_EMPTY) feat_note(tr("SHUTTER.WAV not used: no audio in it"), 6000);
+}
 static void nova_bringup(int first)
 {
     nova_boot.stage = NB_INIT; nova_boot.t_init = sys_ticks(); boot_led(NB_INIT);
@@ -460,6 +470,7 @@ static void nova_bringup(int first)
     boot_progress(2); boot_pump();
     nova_boot.stage = NB_RUNNING; nova_boot.t_running = sys_ticks();
     if (first) feat_boot_apply();                                        /* settings from NOVA.CFG (feat.c: what is and is not re-applied) */
+    if (first) shutsnd_apply();
     boot_progress(3); boot_led(NB_RUNNING);                             /* done: "NOVA ready" chip, LED on for 0.6 s */
 }
 static void nova_task(u32 exinf)

@@ -2638,7 +2638,27 @@ Open gate off: Rec Quality was changed
 Open gate off: 4K Photo selected (shares the sensor window)
 = 开放快门关：已选 4K 照片（共用传感器窗口）
 
-# fw.c:488
+# fw.c:453
+Shutter sound: SHUTTER.WAV loaded
+= 快门声：已载入 SHUTTER.WAV
+
+# fw.c:454
+SHUTTER.WAV removed: its sound stays until the battery is out
+= SHUTTER.WAV 已移除：取出电池后才恢复原声
+
+# fw.c:455
+SHUTTER.WAV not used: sound table not as expected
+= SHUTTER.WAV 未启用：声音表与预期不符
+
+# fw.c:456
+SHUTTER.WAV not used: needs a PCM WAV
+= SHUTTER.WAV 未启用：需要 PCM 格式的 WAV
+
+# fw.c:457
+SHUTTER.WAV not used: no audio in it
+= SHUTTER.WAV 未启用：文件里没有音频
+
+# fw.c:499
 NOVA skipped the last start: the one before did not finish
 = NOVA 跳过了上次启动：上一次没有完成
 
