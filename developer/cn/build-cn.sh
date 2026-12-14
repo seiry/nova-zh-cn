@@ -56,7 +56,8 @@ LIST=$(sed -n 's/.*LIST="\(.*\)"$/\1/p' $B | head -1)
 LIST="$LIST $(sed -n 's/.*LIST="\$LIST \(.*\)".*/\1/p' $B | head -1)"   # the S9 modules build.sh appends
 TESTSYMS=$(sed -n 's/^TESTSYMS="\(.*\)"$/\1/p' $B)
 CF=$(sed -n 's/^CF="\(.*\)"$/\1/p' $B)
-[ -n "$LIST" ] && [ -n "$CF" ] || { echo "cannot read LIST/CF out of $B"; exit 2; }
+eval "$(grep '^xflag() ' $B)"
+[ -n "$LIST" ] && [ -n "$CF" ] && [ "$(xflag s9menu)" = -Os ] || { echo "cannot read LIST/CF/xflag out of $B"; exit 2; }
 eval "CF=\"$CF\""                                  # expand $SDK / $FWDEF inside the copied flags
 LIST=$(echo "$LIST" | sed 's/ i18n//')             # src/i18n.c is compiled through cn/src/i18n_renamed.c instead
 CN="cn/src/cn.c cn/src/cn_hooks.c cn/src/i18n_renamed.c"
@@ -65,7 +66,7 @@ cd "$ROOT"
 one() {   # $1 = flavour (release|test), $2 = output dir
     T=$(mktemp -d -p .); FX=""; LU=""
     if [ "$1" = test ]; then FX="-DNOVA_TEST"; for s in $TESTSYMS; do LU="$LU -u $s"; done; fi
-    for f in $LIST; do X=""; case $f in s9menu|natmenu|shutsnd) X="-Os";; esac      # build.sh's own rule: the S9 tables are huge
+    for f in $LIST; do X=$(xflag $f)
         clang $CF $FX $X -c src/$f.c -o $T/$f.o & done
     for f in $CN;    do clang $CF $FX -Os -c $f -o $T/$(basename $f .c).o & done
     wait

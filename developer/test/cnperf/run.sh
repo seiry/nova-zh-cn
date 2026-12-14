@@ -61,21 +61,16 @@ for AA in 47104:47104 45056:45056 47104:47616; do A=${AA%:*}; N=${AA#*:}
     done
 done 2>&1 | grep "^FAIL" && FAIL=1
 
-say "== screenshots (zh): identical except the S9 help, which must now wrap, and the classic menus' preview help,"
-say "   which ui_wrap now breaks between CJK characters (test/cnfilm): those may differ inside that help block only"
-cat > "$OUT/inblock.py" <<'EOF'
-import sys
-a, b = (open(p, 'rb').read()[-720 * 480 * 3:] for p in sys.argv[1:])
-xs, ys = set(), set()
-for i in range(0, len(a), 3):
-    if a[i:i + 3] != b[i:i + 3]: xs.add(i // 3 % 720); ys.add(i // 3 // 720)
-sys.exit(0 if xs and min(xs) >= 488 and max(xs) <= 712 and min(ys) >= 330 and max(ys) <= 400 else 1)
-EOF
+say "== screenshots (zh): identical except the S9 help, which must now wrap, the classic menus' preview help, which"
+say "   ui_wrap now breaks between CJK characters (test/cnfilm), and the Interface page, which gained the Shutter sound"
+say "   rows: the classic list's scrollbar thumb, and the S9 rows below the old last one"
+HELP=488,330,712,400; SCROLL=478,80,487,440; S9ROWS=170,285,712,430
+allowed() { case $1 in cif) echo "$HELP $SCROLL";; cov) echo "$HELP";; s9if2|s9flip) echo "$S9ROWS";; esac; }
 for A in 47104 45056; do for f in "$OUT"/shots_base_$A/*.ppm; do n=$(basename "$f" .ppm)
     if [ "$n" = s9help ]; then continue; fi
     if cmp -s "$f" "$OUT/shots_new_$A/$n.ppm"; then ok "pixels $A $n"
-    elif { [ "$n" = cif ] || [ "$n" = cov ]; } && python3 "$OUT/inblock.py" "$f" "$OUT/shots_new_$A/$n.ppm"
-    then ok "pixels $A $n: only the preview help block differs"; else bad "pixels $A $n differ"; fi
+    elif [ -n "$(allowed "$n")" ] && python3 "$DEV/test/cnperf/inboxes.py" "$f" "$OUT/shots_new_$A/$n.ppm" $(allowed "$n")
+    then ok "pixels $A $n: differs only in $(allowed "$n")"; else bad "pixels $A $n differ"; fi
 done; done
 mkdir -p "$OUT/en_base" "$OUT/en_new" "$OUT/asan" "$OUT/x"
 "$OUT/bin/base_47104" "$OUT/en_base" "H E1 O Z4,4,1,2 P %10 !s9help_en" >/dev/null 2>&1

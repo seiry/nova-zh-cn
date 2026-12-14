@@ -50,6 +50,7 @@ void p_code_patch(u32 a, const u8 *b, u32 n) { for (u32 i = 0; i < n; i++) p_pok
 u32 p_call(u32 f, u32 a, u32 b, u32 c, u32 d) { (void)a; (void)b; (void)c; (void)d; printf("call %#x\n", f); return 0; }
 void p_log(const char *s) { fputs(s, stdout); }
 int p_screenshot(void) { return 1; }
+const char *shutsnd_text(void) { const char *e = getenv("SIM_SHUTSND"); return e ? e : "SHUTTER.WAV"; }
 u32 nova_raw_keys(void) { return 0x1008; }
 void p_key_inject(u32 m) { (void)m; }
 void p_block_flip(int on) { (void)on; }

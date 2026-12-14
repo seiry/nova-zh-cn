@@ -1134,7 +1134,7 @@ void feat_screenshot(void)
     X(cm_s0,-100,100) X(cm_s1,-100,100) X(cm_s2,-100,100) X(cm_s3,-100,100) X(cm_s4,-100,100) X(cm_s5,-100,100) X(cm_s6,-100,100) X(cm_s7,-100,100) \
     X(film_var,0,4) X(grain,0,4) X(grain_type,0,1) X(lmonod,0,1) X(sscan_hz,2400,100000) X(cm_h0,-24,24) X(cm_h1,-24,24) X(cm_h2,-24,24) X(cm_h3,-24,24) X(cm_h4,-24,24) X(cm_h5,-24,24) X(cm_h6,-24,24) X(cm_h7,-24,24) \
     X(lut,0,MAXLUT) X(live,0,1) X(texture,0,3) X(cinelike,0,1) X(alc_off,0,1) X(ecm,0,1) X(cam_accent,0,5) \
-    X(vq,0,8) X(br4k,0,3) X(open_gate,0,1) X(c24,0,3) X(sscan,0,1) X(lang,0,NOVA_LANG_MAX)
+    X(vq,0,8) X(br4k,0,3) X(open_gate,0,1) X(c24,0,3) X(sscan,0,1) X(lang,0,NOVA_LANG_MAX) X(shutsnd,0,1) X(shutsnd_mech,0,3)
 extern int og_uv; void og_uv_changed(void);
 /* settings that are not fields of cfg: {key, variable, min, max, default} */
 #define EXTRA_ITEMS(X) X(touch_ctl, menu_touch_on, 0, 1, 1) X(og_uv, og_uv, 0, 1, 0) X(webcam_hud, ucam_hud_on, 0, 1, 0) \
@@ -1143,7 +1143,7 @@ static config cfg_def;                                    /* the defaults, for o
 void feat_defaults(void)
 {
     p_memset(&cfg, 0, sizeof cfg);
-    cfg.look_strength = 100; cfg.look_colour = 1; auto_look = auto_lut = 0; stash_on = 0; cfg.opacity = 100; cfg.guide_color = 0; cfg.guide_dim = 2; cfg.hud = 1; cfg.splash = 3; cfg.sscan_hz = 5000;
+    cfg.look_strength = 100; cfg.look_colour = 1; auto_look = auto_lut = 0; stash_on = 0; cfg.opacity = 100; cfg.guide_color = 0; cfg.guide_dim = 2; cfg.hud = 1; cfg.splash = 3; cfg.sscan_hz = 5000; cfg.shutsnd = 1; cfg.shutsnd_mech = 1;
     cfg.touch = 1;    /* touch pass (night 4): the touch hook is installed by default (not stored in NOVA.CFG); Interface > Touch control (menu_touch_on) only makes the menus ignore taps, the hook stays so nothing leaks to the camera */
     g9p_defaults();   /* G9P */
     p_memcpy(&cfg_def, &cfg, sizeof cfg);
@@ -1234,6 +1234,7 @@ void feat_cs_boot(void)
     u32 cur = 0; cs_file = g9cs_file_crc(cfg.g9_cs_slot);
     if (cs_file && !g9cs_current_crc(cfg.g9_cs_cslots, &cur) && cur != cs_file) { cs_auto_dbg[2] = g9cs_restore(cfg.g9_cs_slot, cfg.g9_cs_cslots); cs_auto_dbg[0]++; }
 }
+int shutsnd_may_write(void) { extern int nova_fs_ok(void), menu_is_open(void); return !(nova_raw_keys() & 0x03) && cfg_write_safe_now(menu_is_open()) && nova_fs_ok(); }
 static void cs_auto_tick(u32 now, int open)
 {
     extern int nova_fs_ok(void); static u32 last;

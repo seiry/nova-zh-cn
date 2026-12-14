@@ -116,7 +116,10 @@ if [ "$d" = 0 ] && [ "$(wc -l < "$OUT/en.txt")" -gt 500 ]; then ok "T7 $(wc -l <
 for sc in "home:%60" "cif:T5 Q %60" "cov:T4 Q %60" "t2:T2 %30 D %10" "t3:T3 %30 D %10 D %10" "t6:T6 %30 D %10" "s9help:H E1 O Z4,4,1,2 P %60" "long:H E1 O Z4,3,1,2 P %60"; do
     name=${sc%%:*}; s=${sc#*:}; mkdir -p "$OUT/e/new" "$OUT/e/base"
     "$OUT/bin/new" "$OUT/e/new" "$s !$name" >/dev/null 2>&1; "$OUT/bin/base" "$OUT/e/base" "$s !$name" >/dev/null 2>&1
-    if cmp -s "$OUT/e/new/$name.ppm" "$OUT/e/base/$name.ppm"; then ok "T7 English $name identical"; else bad "T7 English $name differs"; fi
+    if cmp -s "$OUT/e/new/$name.ppm" "$OUT/e/base/$name.ppm"; then ok "T7 English $name identical"
+    elif [ "$name" = cif ] && python3 "$DEV/test/cnperf/inboxes.py" "$OUT/e/new/$name.ppm" "$OUT/e/base/$name.ppm" 478,80,487,440
+    then ok "T7 English cif: only the scrollbar thumb differs (the Interface page gained the Shutter sound rows)"
+    else bad "T7 English $name differs"; fi
 done
 
 say "== T8 a two-line Chinese tagline wraps inside 360 px"

@@ -449,10 +449,10 @@ int feat_boot_chip_pending(void);
 static void boot_pump(void) { if (feat_boot_chip_pending()) {   /* b19: also before the HUD composes (installs it) */ for (int i = 0; i < 3; i++) { ovl_tick(sys_ticks()); boot_led_tick(sys_ticks()); dly_tsk(30); } } }   /* let the GUI task present a frame of the chip */
 static void shutsnd_apply(void)
 {
-    int rc = shutsnd_boot();
-    if (rc > 0 && shutsnd_hook_shots() < 0) { feat_note(tr("SHUTTER.WAV: mechanical shutter hook not as expected"), 6000); return; }
+    int rc = shutsnd_boot(cfg.shutsnd);
+    if (shutsnd_state() == SHUTSND_E_HOOK) { feat_note(tr("SHUTTER.WAV: mechanical shutter hook not as expected"), 6000); return; }
     if (rc == SHUTSND_LOADED) feat_note(tr("Shutter sound: SHUTTER.WAV loaded"), 3000);
-    else if (rc == SHUTSND_KEPT) feat_note(tr("SHUTTER.WAV removed: its sound stays until the battery is out"), 6000);
+    else if (rc == SHUTSND_KEPT && cfg.shutsnd) feat_note(tr("SHUTTER.WAV removed: its sound stays until the battery is out"), 6000);
     else if (rc == SHUTSND_E_TABLE) feat_note(tr("SHUTTER.WAV not used: sound table not as expected"), 6000);
     else if (rc == SHUTSND_E_FORMAT) feat_note(tr("SHUTTER.WAV not used: needs a PCM WAV"), 6000);
     else if (rc == SHUTSND_E_EMPTY) feat_note(tr("SHUTTER.WAV not used: no audio in it"), 6000);
@@ -471,7 +471,7 @@ static void nova_bringup(int first)
     boot_progress(2); boot_pump();
     nova_boot.stage = NB_RUNNING; nova_boot.t_running = sys_ticks();
     if (first) feat_boot_apply();                                        /* settings from NOVA.CFG (feat.c: what is and is not re-applied) */
-    if (first) shutsnd_apply();
+    shutsnd_apply();                                                     /* after a warm restart too: uh_run put the rows and sites back */
     boot_progress(3); boot_led(NB_RUNNING);                             /* done: "NOVA ready" chip, LED on for 0.6 s */
 }
 static void nova_task(u32 exinf)
@@ -503,7 +503,7 @@ static void nova_task(u32 exinf)
     if (!nova_running()) { for (;;) { S.loops++; S.heartbeat = 0; mailbox_service(); boot_led_tick(sys_ticks()); dly_tsk(50); } }   /* skipped / safe start: PC mailbox only */
     u32 last_draw = 0; int was_open = 0, dirty = 1; int up_marked = 0; u32 up_p0 = hud_get_stats()->presents, up_t0 = sys_ticks();   /* b19: bring-up done (features applied) */
     for (;;) {
-        S.loops++; S.heartbeat = 0; mailbox_service(); { extern void step_max(int, u32); u32 tu = sys_ticks(); ucam_poll(); step_max(6, tu); } (void)nova_fs_ok(); shutsnd_tick();   /* b20: tracks recording ends for the file gate */          /* USB webcam: host commands, deferred stop (map/webcam.md) */
+        S.loops++; S.heartbeat = 0; mailbox_service(); { extern void step_max(int, u32); u32 tu = sys_ticks(); ucam_poll(); step_max(6, tu); } (void)nova_fs_ok(); shutsnd_tick(cfg.shutsnd, cfg.shutsnd_mech);   /* b20: tracks recording ends for the file gate */          /* USB webcam: host commands, deferred stop (map/webcam.md) */
         u32 now = sys_ticks();
         /* 4. b19: the start counts as good once bring-up is over and the main loop has run UP_SETTLE_MS with the HUD composing
          * (or UP_SETTLE_MAX_MS without it, e.g. a start in playback): a crash-loop can only come from the bring-up (hooks

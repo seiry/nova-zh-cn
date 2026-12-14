@@ -5,6 +5,7 @@
 #include "lutgroups.h"
 #include "g9menu.h"   /* G9P */
 #include "i18n.h"
+#include "shutsnd.h"
 #define N(a) (int)(sizeof(a) / sizeof(a[0]))
 #ifndef NOVA_VERSION
 #define NOVA_VERSION "slim 1"
@@ -223,6 +224,8 @@ static const char *const S9BAR[] = {"Yellow (S9)", "Amber"};            /* S9 (b
 static const char *lang_choices[NOVA_LANG_MAX + 1];
 static void lang_changed(item *it) { (void)it; i18n_tick(); pages_lang_names(); }
 void pages_lang_names(void) { for (int i = 0; i <= NOVA_LANG_MAX && i < i18n_nlangs(); i++) lang_choices[i] = i18n_lang_name(i); }   /* native names the current fonts can draw */
+static const char *const SNDMECH[] = {"Off", "Camera volume", "Low", "High"};
+static const char *inf_snd(item *it) { (void)it; return tr(shutsnd_text()); }
 static item it_disp[] = {
  {"Language", IT_CHOICE, 0, IC_APPS, &cfg.lang, lang_choices, NOVA_LANG_MAX + 1, 0,0,0,0, lang_changed, 0, "Auto follows the camera's language. Translations come from NOVALANG.BIN on the card; without it NOVA stays in English", 0},
 #ifndef NOVA_NO_S9                                                          /* S9: */
@@ -239,6 +242,10 @@ static item it_disp[] = {
  {"Camera UI", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
  {"Camera menu theme", IT_CHOICE, FL_EXP, IC_PALETTE, &cfg.cam_accent, CAMACC, N(CAMACC), 0,0,0,0, camui_changed, 0, "Restyles the camera's own menus like recent Lumix bodies; each level adds one part", 0},
  {"Red frame while recording", IT_TOGGLE, FL_EXP, IC_VIDEOCAM, &cfg.rec_frame2, 0,0, 0,0,0,0, 0, 0, "As on recent Lumix bodies", 0},
+ {"Shutter sound", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
+ {"SHUTTER.WAV", IT_TOGGLE, FL_NEW, IC_GRAPHIC_EQ, &cfg.shutsnd, 0,0, 0,0,0,0, 0, 0, "Plays SHUTTER.WAV from the card as the shutter sound. Off: the camera sound again, from NOVA's copy NOVASND.BIN. Volume: Setup > Beep", 0},
+ {"Current sound", IT_INFO, FL_LIVE, IC_INFO, 0, 0,0, 0,0,0,0, 0, 0, 0, inf_snd},
+ {"Mechanical shutter", IT_CHOICE, FL_NEW, IC_SHUTTER_SPEED, &cfg.shutsnd_mech, SNDMECH, N(SNDMECH), 0,0,0,0, 0, 0, "Also after mechanical and EFC shots", 0},
 };
 extern int ucam_hud_on, ucam_ui_on;   /* usbcam.c: NOVA.CFG webcam_hud; 1 while a stream runs (refreshed by ucam_poll) */
 static void act_webcam(item *it)       /* plain On/Off: On starts the basic stream (the PC app starts 1080p itself), Off stops any */

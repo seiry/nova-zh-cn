@@ -2662,6 +2662,53 @@ SHUTTER.WAV not used: needs a PCM WAV
 SHUTTER.WAV not used: no audio in it
 = SHUTTER.WAV 未启用：文件里没有音频
 
+# pages.c: Interface > Shutter sound
+Shutter sound
+= 快门声
+
+Plays SHUTTER.WAV from the card as the shutter sound. Off: the camera sound again, from NOVA's copy NOVASND.BIN. Volume: Setup > Beep
+= 用卡上的 SHUTTER.WAV 作快门声。关闭后换回相机原声（取自 NOVA 在卡上的副本 NOVASND.BIN）。音量：设置 > 提示音
+
+Current sound
+= 当前声音
+
+Mechanical shutter
+= 机械快门
+
+Camera volume
+= 相机音量
+
+Also after mechanical and EFC shots
+= 机械快门和电子前帘拍摄后也播放
+
+# shutsnd.c: shutsnd_text
+Hook not as expected
+= 挂钩位置与预期不符
+
+No audio in the file
+= 文件里没有音频
+
+Needs a PCM WAV
+= 需要 PCM 格式的 WAV
+
+Sound table changed
+= 声音表与预期不符
+
+No SHUTTER.WAV
+= 卡上没有 SHUTTER.WAV
+
+Until the battery is out
+= 保留到取出电池
+
+Camera sound
+= 相机原声
+
+Saving camera sound
+= 正在保存相机原声
+
+Silent until battery out
+= 静音，直到取出电池
+
 # fw.c:499
 NOVA skipped the last start: the one before did not finish
 = NOVA 跳过了上次启动：上一次没有完成
