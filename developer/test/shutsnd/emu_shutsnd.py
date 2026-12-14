@@ -21,7 +21,7 @@ from unicorn.arm_const import UC_CPU_ARM_CORTEX_A15, UC_ARM_REG_R3, UC_ARM_REG_S
 
 HERE = os.path.dirname(os.path.abspath(__file__)); MOD = os.path.abspath(HERE + '/../..')
 G = os.environ.get('GX80_ROOT', MOD + '/..'); OUT = MOD + '/out/test/shutsnd'; os.makedirs(OUT, exist_ok=True)
-CF = ['--target=armv7a-none-eabi', '-mthumb', '-mcpu=cortex-a7', '-mfloat-abi=soft', '-O3', '-ffreestanding', '-fno-builtin', '-nostdlib',
+CF = ['--target=armv7a-none-eabi', '-mthumb', '-mcpu=cortex-a7', '-mfloat-abi=soft', '-Os', '-ffreestanding', '-fno-builtin', '-nostdlib',
       '-fno-pic', '-mno-unaligned-access', '-ffunction-sections', '-fdata-sections', '-Wall', '-Werror']
 LINK_AT, FILE_AT, STACK_TOP, STOP = 0x880000, 0x6400000, 0x7f00000, 0x7ff0000
 FW = {12: dict(src=MOD + '/src', sdk=MOD + '/sdk', img='decrypted_v12', tab=0x513240, lo=0x47ec00, hi=0x49ad40, look=0x339126, clean=0x43413c,
