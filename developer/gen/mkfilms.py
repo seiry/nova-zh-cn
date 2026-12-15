@@ -127,6 +127,7 @@ MF = {k: dict(name=v[0], iso=v[1], kind=v[2]) for k, v in MF_TABLE.items()}
 # ---- labels designed here for the looks M-Film has no film for ----
 LUMIX = lambda word, num, sub='PHOTO STYLE', bg=(GRAY, 26), acc=KRED, txt=W: L(STRIPES, bg, bg, acc, txt, txt, 'LUMIX', word, num, sub)
 NOVA = lambda word, num, bg, band, acc, sub='': L(BAND, bg, band, acc, W, W, 'NOVA LAB', word, num, sub)
+LEICA = lambda word, num, bg=(GRAY, 236), ink=K: L(BAND, bg, (RED, 150), (RED, 150), W, ink, 'LEICA', word, num, 'LEICA LOOK')
 CUSTOM = {   # look name -> (brand, stock name, process, iso, shelf, label)
     'Doc Chrome': ('FUJIFILM', 'Classic Chrome', 'E-6', 200, 'SLIDE', L(STRIPES, (GREEN, 62), (GREEN, 62), (AMBER, 170), W, (AMBER, 175), 'FUJIFILM', 'CLASSIC', 'CC', 'CHROME')),
     'Retro Neg': ('FUJIFILM', 'Classic Neg', 'C-41', 400, 'COLOUR', L(BAND, (GREEN, 120), (CRIMSON, 118), W, W, W, 'FUJIFILM', 'CLASSIC', 'NC', 'NEGATIVE')),
@@ -160,10 +161,16 @@ CUSTOM = {   # look name -> (brand, stock name, process, iso, shelf, label)
     'V-709': ('LUMIX', 'V-709', 'V-LOG', 400, 'LUMIX', LUMIX('V-LOG', '709', sub='VARICAM LUT', acc=(GREEN, 160))),
     'V-Log L': ('LUMIX', 'V-Log L', 'V-LOG', 400, 'LUMIX', LUMIX('V-LOG L', 'VL', sub='V-GAMUT  -1 2/3 EV', acc=(GREEN, 160))),
     'V-Log L (709 colour)': ('LUMIX', 'V-Log L 709', 'V-LOG', 400, 'LUMIX', LUMIX('V-LOG L', 'VL', sub='709  -1 2/3 EV', acc=(GREEN, 160))),
+    'Leica Vivid': ('LEICA', 'Vivid', 'DIGITAL', 100, 'COLOUR', LEICA('VIVID', 'VIV')),
+    'Leica Natural': ('LEICA', 'Natural', 'DIGITAL', 100, 'COLOUR', LEICA('NATURAL', 'NAT')),
+    'Leica Monochrome': ('LEICA', 'Monochrome', 'DIGITAL', 100, 'B&W', LEICA('MONOCHROME', 'MON', (GRAY, 22), W)),
+    'Leica Mono HC': ('LEICA', 'Monochrome HC', 'DIGITAL', 100, 'B&W', LEICA('MONOCHROME', 'HC', (GRAY, 22), W)),
 }
 # build 3: shelf text (<= 48) for the films that now come from t3mujinpack instead of a NOVA recipe
 SHORT_DESC = {'Golden 200': 'Golden hour, all day long (t3mujinpack)', 'Max 400': 'Punchy consumer colour (t3mujinpack)',
-              'Tungsten 800': 'Cine film look, soft lifted colour (t3mujinpack)', 'Daylight 50': 'Crisp daylight cine colour (t3mujinpack)'}
+              'Tungsten 800': 'Cine film look, soft lifted colour (t3mujinpack)', 'Daylight 50': 'Crisp daylight cine colour (t3mujinpack)',
+              'Leica Vivid': 'Bold colour and contrast, after Leica samples', 'Leica Natural': 'Soft colour, lifted blacks, after Leica samples',
+              'Leica Monochrome': 'Smooth mono, open shadows, after Leica samples', 'Leica Mono HC': 'Hard mono, deep blacks, after Leica samples'}
 assert all(len(v) <= 48 for v in SHORT_DESC.values())
 # inspired_by -> M-Film key (the rest are matched by name against M-Film's film list)
 INSPIRED = {'Fujichrome Velvia': 'velvia50', 'Fujichrome Astia': 'astia100f', 'Fujichrome Provia 400X': 'provia400x', 'Fujicolor Reala Ace': 'reala100',

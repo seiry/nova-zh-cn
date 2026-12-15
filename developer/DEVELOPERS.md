@@ -224,7 +224,7 @@ T = LiveLUT( lift(x) )            Live LUT with base "V-Log L": V-Log L record o
 
 Strength / opacity blend towards the identity first. Composition, blending, luma curves and pixel apply are
 integer routines in `lutc.c`, tested against a float reference (`test/lut/compose_check.py`). Films come from
-`NOVALUTS.BIN` (326 tables), read with one seek; `.cube` files from `a:\LUTS\` are converted on the camera
+`NOVALUTS.BIN` (330 tables), read with one seek; `.cube` files from `a:\LUTS\` are converted on the camera
 (`cube.c`, 2..65 nodes, trilinear).
 
 **Film WB (`wb_scale3` in `lut3d.c`, `film_wb_of` in `feat.c`):** before applying the 3D LUT, NOVA optionally scales
@@ -308,6 +308,7 @@ are git-ignored there. `emu.py` and the tests look in `GX80_ROOT` first, then wa
 | `sh test/disp/build.sh && python3 test/disp/emu_disp.py new 300 160 11` | display-ownership race test (`old` needs the pre-fix sources) | workspace | long |
 | `python3 test/fw/emu_fwcheck.py` | firmware check of every build/firmware combination + dispatcher (after `CARD=1 ./build.sh`) | workspace with v1.3 | minutes |
 | `python3 emu.py [outdir]` (`--payload`, `--s9`, `--g9p`, …) | the full scenario test of the whole binary | workspace | ~1 hour, CPU-heavy |
+| `sh test/leica/run.sh` | Leica looks: released pack records unchanged, look indices kept, camera tables against Leica's own samples, shelves, glyph cache | NOVA 1.0.0 `NOVALUTS.BIN` (downloaded), Film-Luts clone, network once | about a minute |
 | `python3 test/film/verify.py`, `test/grain/test_g9g.py` | film accuracy (ΔE) and grain equivalence against its reference | Film-Luts clone, test photos, G9 reference code | long |
 
 Results of the last full run (21 November 2026, slim build s4): `emu.py` 189/189, `emu.py --payload` 189/189,
@@ -322,7 +323,7 @@ Before any change goes to a camera, follow [TESTPLAN.md](TESTPLAN.md) (safest st
 |---|---|---|
 | `GX80LDR.BIN` | `./build.sh` (`out/GX80LDR_nova.BIN`) | or the dispatcher from `CARD=1` |
 | `NOVALANG.BIN` | `python3 gen/mklang.py` | from `lang/*.txt`; self-contained |
-| `NOVALUTS.BIN` | `python3 gen/mkluts.py` | needs a clone of [Film-Luts](https://github.com/YahiaAngelo/Film-Luts), the Panasonic V-Log→V709 LUT and (optionally) test photos for the fit weighting, paths at the top of the script (ready-made file is shipped in every release archive) |
+| `NOVALUTS.BIN` | `python3 gen/mkluts.py` | needs a clone of [Film-Luts](https://github.com/YahiaAngelo/Film-Luts), the Panasonic V-Log→V709 LUT and (optionally) test photos for the fit weighting, paths at the top of the script (ready-made file is shipped in every release archive); `--append-to <released NOVALUTS.BIN>` builds only the records it lacks (the Leica looks of `gen/leica.py`) and keeps its own byte for byte |
 | `THEME2UI.BIN`, `THEMEDCW.BIN` | – | camera-menu theme images and typeface (ready-made files are shipped in every release archive; the generator is not in this repository) |
 
 Other generators (all write into `src/`; their outputs are committed): `gen/mkassets.py` (fonts, icons;

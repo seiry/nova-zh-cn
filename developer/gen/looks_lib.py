@@ -5567,6 +5567,10 @@ SHELF_DESC = {   # look descriptions (<= 70) for the looks.c desc field; M-Film'
     'Instant': 'Polaroid 600 (PX-680): soft instant colour',
     'L.Monochrome D': "Panasonic's L.Monochrome D curve: bright, dynamic mono",
 }
+# Leica looks (gen/leica.py): last in looks.c, so every older look keeps the index NOVA.CFG stores for it.
+# Entry: (name, shelf, NOVALUTS.BIN record name)
+LEICA = [('Leica Vivid', 'COLOUR', 'Leica Vivid'), ('Leica Natural', 'COLOUR', 'Leica Natural'),
+         ('Leica Monochrome', 'B&W', 'Leica Monochrome'), ('Leica Mono HC', 'B&W', 'Leica Mono HC')]
 LUMIX_STYLES = ['Standard', 'Vivid', 'Natural', 'Scenery', 'Portrait', 'Monochrome', 'L.Monochrome', 'Cinelike D', 'Cinelike V',
                 'Like709 BT709', 'HLG BT2100', 'V-709']   # + V-Log L, V-Log L (709 colour) from mklooks.MINE
 DROPPED = [('Colour 200', 'Fujicolor C200: no LUT; Super 200 (Superia 200 LUT) is the same family'),

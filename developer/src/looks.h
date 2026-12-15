@@ -15,4 +15,4 @@ typedef struct {
 } look;
 extern const look looks[]; extern const int n_looks; extern const unsigned char rec_standard[42]; extern const char *const look_groups[];
 #define N_LOOK_GROUPS 5
-#define LOOKS_PACK_RECORDS 326            /* records in the NOVALUTS.BIN these indices refer to */
+#define LOOKS_PACK_RECORDS 330            /* records in the NOVALUTS.BIN these indices refer to */

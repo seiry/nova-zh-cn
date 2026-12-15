@@ -90,6 +90,9 @@ def all_looks():
         out.append(dict(name=lk['name'][:20],desc=lk.get('desc','')[:70],rec=rec,fam=famb,has_fam=has,family_src=int(fsrc),
                         group=LOOK_GROUPS.index('Lumix-style') if lk['name'] in LL.LUMIX_STYLES else LOOK_GROUPS.index(lk['group']),
                         mono=1 if lk.get('mono') else 0,lut=-1,grain=0,var=[],lutname='',shelf='LUMIX',key=None,source=lk.get('source','')))
+    for name,shelf,rname in LL.LEICA:
+        out.append(dict(name=name,desc='',rec=STD_REC,fam=None,has_fam=0,family_src=0,group=LOOK_GROUPS.index(SHELF_GROUP[shelf]),
+                        mono=1 if shelf=='B&W' else 0,lut=by_name[rname],grain=0,var=[],lutname=rname,shelf=shelf,key=None,source='pack:'+rname))
     for d in out:
         d['desc']=d['desc'].replace('"',"'")
         assert len(d['name'])<=20 and len(d['desc'])<=70 and len(d['rec'])==42, d['name']

@@ -10,7 +10,9 @@ The fit weights the dense RGB grid plus the colour distribution of real photos (
 Record names are now unique, readable and <= 19 characters (short_name()); the record ORDER is unchanged.
 Build 3: four of the twelve recipe records (Gold 200, UltraMax 400, CineStill 800T, CineStill 50D) are now
 t3mujinpack film emulations (MIT, (c) 2017 Joao Almeida; darktable styles evaluated by gen/t3mujin.py, data in
-gen/films_src/t3mujinpack/): same record index and name, group "Negative colour"; the other eight stay recipes."""
+gen/films_src/t3mujinpack/): same record index and name, group "Negative colour"; the other eight stay recipes.
+Build 4: the Leica looks (gen/leica.py, group "NOVA recipes") come after record 325. --append-to <pack> builds
+only the records a released pack lacks and copies its own byte for byte, so its films keep the tables users have."""
 import sys,os,json,struct,colorsys
 import numpy as np
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,os.path.join(HERE,'..','tools'))
@@ -106,6 +108,9 @@ def pack_plan():
         plan.append((nm,CAT['negative_color'],T3M[rid]) if rid in T3M else (nm,G_RECIPE,'recipe:'+rid))
     for src,k,nm in BOOST_PACK:
         assert nm not in used; used.add(nm); plan.append((nm,G_RECIPE,'boost:'+src))
+    import leica
+    for lid,nm,_ in leica.LOOKS:
+        assert nm not in used and len(nm)<=19; used.add(nm); plan.append((nm,G_RECIPE,'leica:'+lid))
     return plan
 _STD=None
 def std_funcs():
@@ -134,6 +139,8 @@ def source_fn(src):
         import t3mujin; return t3mujin.dtstyle_fn(src[8:])
     if src.startswith('recipe:'): return recipe_fn(src[7:])
     if src.startswith('boost:'): return boost_fn(src[6:])
+    if src.startswith('leica:'):
+        import leica; return leica.look_fn(src[6:])
     return cube_fn(src)
 PHOTO_DIR=os.path.join(HERE,'..','..','dumps','shots','filmtest','dev')
 _PS=None
@@ -151,6 +158,13 @@ def photo_samples():
         px=np.concatenate(px); _PS=px[np.random.default_rng(0).choice(len(px),min(15000,len(px)),replace=False)]
     return _PS
 PHOTO_W=1.0
+NEUTRAL=32
+def fit_record(src):
+    t=np.asarray(C.fit_table(source_fn(src),extra=photo_samples(),extra_w=PHOTO_W),np.uint8).reshape(9,9,9,3)
+    if src.startswith('leica:'):
+        import leica
+        if leica.load()['looks'][src[6:]]['kind']=='mono': t[...,1:]=NEUTRAL   # out-of-gamut nodes would tint saturated input
+    return t
 def build(point=False):
     recs=[]
     def add(name,group,t,flags=0): recs.append((name[:19],group,flags,np.asarray(t,dtype=np.uint8).reshape(-1).tobytes()))
@@ -170,19 +184,36 @@ def build(point=False):
         if src=='gen': assert recs[i][0]==name; continue
         fn=source_fn(src)
         if point: t=C.build_table(*C.read_cube(os.path.join(FILM,'luts',src+'.cube'))) if ':' not in src else C.table_point(fn)
-        else: t=C.fit_table(fn,extra=photo_samples(),extra_w=PHOTO_W)
+        else: t=fit_record(src)
         add(name,g,t)
     assert [r[0] for r in recs]==[p[0] for p in plan]
     return recs
+RS=2212
+def rec_bytes(name,g,fl,data): return (name.encode('ascii').ljust(20,b'\0')+bytes([g,fl,0,0])+data).ljust(RS,b'\0')
 def write(recs,path=None):
-    RS=2212; out=b'NLUT'+struct.pack('<HH',len(recs),RS)
-    for name,g,fl,data in recs: out+=(name.encode('ascii').ljust(20,b'\0')+bytes([g,fl,0,0])+data).ljust(RS,b'\0')
+    out=b'NLUT'+struct.pack('<HH',len(recs),RS)
+    for name,g,fl,data in recs: out+=rec_bytes(name,g,fl,data)
     path=path or os.path.join(HERE,'..','out','NOVALUTS.BIN')
     os.makedirs(os.path.dirname(path),exist_ok=True); open(path,'wb').write(out); return len(out)
 def read_pack(path=None):
     d=open(path or os.path.join(HERE,'..','out','NOVALUTS.BIN'),'rb').read(); n,rs=struct.unpack_from('<HH',d,4)
     return [(d[8+i*rs:8+i*rs+20].rstrip(b'\0').decode(),d[8+i*rs+20],np.frombuffer(d[8+i*rs+24:8+i*rs+24+2187],np.uint8).reshape(9,9,9,3)) for i in range(n)]
+def append(base,path=None):
+    """the pack at `base` plus the records pack_plan() has after its last one"""
+    d=open(base,'rb').read(); n,rs=struct.unpack_from('<HH',d,4); plan=pack_plan()
+    if d[:4]!=b'NLUT' or rs!=RS or len(d)!=8+n*RS: raise SystemExit(base+': not a NOVALUTS.BIN')
+    have=[d[8+i*RS:8+i*RS+20].rstrip(b'\0').decode() for i in range(n)]
+    if have!=[p[0] for p in plan[:n]]: raise SystemExit(base+': its records are not the first %d of pack_plan()'%n)
+    out=bytearray(d); struct.pack_into('<H',out,4,len(plan))
+    for name,g,src in plan[n:]: out+=rec_bytes(name,g,0,fit_record(src).tobytes())
+    path=path or os.path.join(HERE,'..','out','NOVALUTS.BIN')
+    os.makedirs(os.path.dirname(os.path.abspath(path)),exist_ok=True); open(path,'wb').write(bytes(out))
+    return n,len(plan),len(out)
 if __name__=='__main__':
+    if '--append-to' in sys.argv:
+        o=sys.argv[sys.argv.index('--out')+1] if '--out' in sys.argv else None
+        n0,n1,sz=append(sys.argv[sys.argv.index('--append-to')+1],o)
+        print('NOVALUTS.BIN: %d LUTs (%d from the base pack, %d built), %d bytes'%(n1,n0,n1-n0,sz)); sys.exit(0)
     point='--point' in sys.argv
     recs=build(point); assert len(recs)<=340
     n=write(recs,sys.argv[sys.argv.index('--out')+1] if '--out' in sys.argv else None)
