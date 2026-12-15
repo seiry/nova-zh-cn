@@ -81,7 +81,7 @@ one() {   # $1 = flavour (release|test), $2 = output dir
     echo "fw$FW $1: $(stat -c %s $2/GX80LDR_nova.BIN) B GX80LDR_nova.BIN; _end 0x$END, $FREE B of free RAM for the glyph cache"
     [ "$FREE" -ge 20480 ] || echo "     WARNING: only $FREE B free; the engine wants ~20 KB of glyph arena to stay quiet"
     [ "$1" != release ] || [ "$FREE" -ge 45568 ] ||
-        echo "     WARNING: $FREE B free; S9 pages start reloading glyphs every frame below ~45.5 KB (test/cnperf/run.sh, cn/README.md)"
+        echo "     WARNING: $FREE B free; under 2 KB of margin left before S9 pages reload glyphs every frame (~43.5 KB, cn/README.md)"
 }
 
 [ "$FLAVOUR" = test ] || one release "$OUT"
