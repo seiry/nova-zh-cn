@@ -249,7 +249,8 @@ void cn_io_retry(void) { io_held = 0; }
 void cn_defer(int on) { defer = on; }
 u32  cn_deferred(void) { return ndefer; }
 /* The queued glyphs in pack order (font, then glyph index, which is also blob order): per font one read of its index
- * span, then a blob window from the first glyph outside the last one, reading through gaps under BATCH_GAP. */
+ * span, then a blob window from the first glyph outside the last one, reading through gaps under BATCH_GAP.
+ * A failed span or window spans bytes nobody asked for, so it stops the batch only: the redraw fetches glyph by glyph. */
 CN_COLD void cn_fetch_deferred(void)
 {
     if (!loaded || io_held) return;
@@ -267,7 +268,7 @@ CN_COLD void cn_fetch_deferred(void)
             int b = k; tag = SLOT_TAG(e); F = &fnt[fmap[tag - 1]]; g0 = SLOT_GI(e); ws = we = 0;
             while (b + 1 < n && SLOT_TAG(&slot[w[b + 1]]) == tag) b++;
             il = (SLOT_GI(&slot[w[b]]) - g0 + 1) * 8; B = (u8 *)I + il;
-            if (il + 1024 > cap || cn_io_seek(F->idx + g0 * 8) || cn_io_read(I, il) != (int)il) { io_held = 1; break; }
+            if (il + 1024 > cap || cn_io_seek(F->idx + g0 * 8) || cn_io_read(I, il) != (int)il) break;
         }
         const u32 *x = I + (SLOT_GI(e) - g0) * 2; u32 o = x[0] * 4, ln = x[1] & 0xffff;
         if (!blob_ok(F, x)) continue;                          /* a damaged entry: left to fetch() */
@@ -278,11 +279,11 @@ CN_COLD void cn_fetch_deferred(void)
                 if (!blob_ok(F, y) || y[0] * 4 > we + BATCH_GAP || t < we || t - ws > cap - il) break;
                 we = t;
             }
-            if (cn_io_seek(F->blob + ws) || cn_io_read(B, we - ws) != (int)(we - ws)) { io_held = 1; break; }
+            if (cn_io_seek(F->blob + ws) || cn_io_read(B, we - ws) != (int)(we - ws)) break;
         }
         u32 need = (ln + 3) & ~3u;
         if (!make_room(need)) break;
-        mv(gblob + gused, B + o - ws, ln);
+        for (u32 i = 0; i < ln; i++) gblob[gused + i] = B[o - ws + i];
         slot_put(e, (int)tag - 1, (int)SLOT_GI(e), gused, (u16)ln, (u8)(x[1] >> 16), (u8)(x[1] >> 24)); gused += need;
         cn_stats[4]++; cn_stats[7]++;
     }

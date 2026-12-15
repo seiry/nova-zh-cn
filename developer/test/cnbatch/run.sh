@@ -70,13 +70,17 @@ mkdir -p "$OUT/x"
 NOVACN_BANDS=1 NOVAZH="$PACK" NOVACN_LANG=6 "$OUT/bin/new_46080" "$OUT/x" "H E1 O Z4,5,0,2 b3 Z4,5,8,2 b3 T5 Q" 2>"$OUT/b3.err" >/dev/null || true
 if grep -q "^bands:" "$OUT/b3.err"; then bad "bands held back: $(grep -m1 '^bands:' "$OUT/b3.err")"; else ok "all 10 bands sent in every frame"; fi
 
-say "== B5 a failing card during the batch"
+say "== B5 a failing card during the batch; B11 a bad sector in a batch read"
 clean=$(run1 "$OUT/bin/new_46080" "$OUT/rec/clean" "H E1 O Z4,5,0,2 b600 !s" "")
 for knob in NOVACN_FAILIO=5 NOVACN_SHORTREAD=3; do
     r=$(run1 "$OUT/bin/new_46080" "$OUT/rec/$knob" "H E1 O Z4,5,0,2 b600 !s" "$knob")
     if zh_live "$r" && zh_live "$clean" && cmp -s "$OUT/rec/clean/s.ppm" "$OUT/rec/$knob/s.ppm"
     then ok "$knob: recovers to the clean frame ($r)"; else bad "$knob: no recovery ($r; clean $clean)"; fi
 done
+c1=$(run1 "$OUT/bin/new_46080" "$OUT/rec/clean1" "H E1 O Z4,5,0,2 !s" "")
+r=$(run1 "$OUT/bin/new_46080" "$OUT/rec/big" "H E1 O Z4,5,0,2 !s" "NOVACN_FAILBIG=1")
+if zh_live "$r" && zh_live "$c1" && cmp -s "$OUT/rec/clean1/s.ppm" "$OUT/rec/big/s.ppm"
+then ok "B11 batch reads fail, glyph reads work: the first frame still draws whole ($r)"; else bad "B11 batch reads fail: first frame not whole ($r; clean $c1)"; fi
 g=$(f "$(run1 "$OUT/bin/new_46080" "$OUT/x" "H E1 O Z4,5,0,2 b200" "NOVACN_FAILIO=1000000")" 3)
 if [ "$g" != x ] && [ "$g" -ge 6 ] && [ "$g" -le 40 ]; then ok "card gone: $g open attempts in 200 frames"; else bad "card gone: $g open attempts"; fi
 
