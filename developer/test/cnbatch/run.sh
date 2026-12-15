@@ -1,9 +1,9 @@
 #!/bin/sh
 # A new screen's Chinese glyphs in one card pass: see test/cnbatch/README.md.
-#   sh test/cnbatch/run.sh           BASE=<commit> picks the baseline (default main); PY=<python>
+#   sh test/cnbatch/run.sh           BASE=<commit> picks the baseline (default 7353a36, the commit before the batch); PY=<python>
 set -e
 cd "$(dirname "$0")/../.."
-DEV=$PWD; OUT=$DEV/out/test/cnbatch; BASE=${BASE:-main}; PY=${PY:-python3}
+DEV=$PWD; OUT=$DEV/out/test/cnbatch; BASE=${BASE:-7353a36}; PY=${PY:-python3}
 CC=${CC:-/opt/homebrew/opt/llvm/bin/clang}; [ -x "$CC" ] || CC=clang
 [ -f out/NOVAZH.BIN ] || { echo "out/NOVAZH.BIN missing: run cn/tools/mkzh.py first"; exit 2; }
 /bin/rm -rf "$OUT"; mkdir -p "$OUT/base" "$OUT/bin"

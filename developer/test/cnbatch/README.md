@@ -9,7 +9,7 @@ the frame carries on, and once every band has been drawn `i18n_fetch_deferred()`
 it kept back in one open: per font one read of the index span and as few blob reads as the band buffer allows
 (the blobs are in glyph order, gaps under 16 KB are read through). Only the bands it kept back are drawn again.
 
-`sh test/cnbatch/run.sh` builds the PC simulator from `BASE` (default `main`) and from the working tree with the same
+`sh test/cnbatch/run.sh` builds the PC simulator from `BASE` (default `7353a36`, the commit before the batch: since it merged, `main` has it too) and from the working tree with the same
 pack and runs both through the same screens. It writes `out/test/cnbatch/report.txt`.
 
 ## How it could go wrong, and the check that catches it
