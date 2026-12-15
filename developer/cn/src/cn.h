@@ -27,5 +27,8 @@ int  cn_nlangs(void);                    /* real count + 1 */
 const char *cn_lang_name(int i);
 int  cn_wanted(void);
 void cn_unload(void);
+void cn_defer(int on);                   /* src/i18n.h i18n_defer() and friends */
+u32  cn_deferred(void);
+void cn_fetch_deferred(void);
 extern volatile u32 cn_stats[8];         /* 0 loads 1 failures 2 hits 3 misses 4 card reads 5 prefill bytes
                                             6 evictions 7 glyphs drawn-from-card */

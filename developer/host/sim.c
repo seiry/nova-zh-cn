@@ -149,12 +149,15 @@ static void native_stub(void)
     snprintf(b, sizeof b, "fn %#x  (nm_open_native, item %d)", nm_items[it].native_fn, it); g_textb_c(&F_MD, 360, 250, b, RGB(160,170,190), 0);
     g_textb_c(&F_MD, 360, 300, "the camera owns keys and display; its exit returns to NOVA", RGB(160,170,190), 0);
 }
+static unsigned bands_sent;
+static int sim_out(int i, int y0) { (void)i; memcpy(bb + y0 * SCR_W, band, sizeof band); bands_sent++; return 0; }
 static void frame(void)
 {
     if (s9_native_poll(now_ms + 754000)) menu_open();                                  /* S9: */
     feat_tick(now_ms + 754000, menu_is_open());
     if (nm_mock_native_item() >= 0) { native_stub(); return; }                        /* S9: */
-    for (int y0 = 0; y0 < SCR_H; y0 += 48) { g_band(band, y0, 48); menu_draw(); memcpy(bb + y0 * SCR_W, band, sizeof band); }
+    bands_sent = 0; menu_frame(band, 48, sim_out);
+    if (getenv("NOVACN_BANDS") && bands_sent != SCR_H / 48) fprintf(stderr, "bands: %u of %d\n", bands_sent, SCR_H / 48);
     if (!menu_is_open()) hud_preview();
 }
 int main(int argc, char **argv)
