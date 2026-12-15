@@ -15,3 +15,6 @@ int  i18n_lang(void);                    /* LANGS index in RAM (1 = English) */
 int  i18n_wanted(void);
 u32  i18n_generation(void);              /* changes whenever the language changes (caches of drawn text) */
 const char *i18n_lang_name(int i); int i18n_nlangs(void);
+void i18n_defer(int on);                 /* 1: a glyph not in RAM is drawn blank and queued instead of read at once */
+u32  i18n_deferred(void);                /* grows with every glyph queued */
+void i18n_fetch_deferred(void);          /* reads the queued glyphs; uses p_scratch() */

@@ -20,6 +20,8 @@ void menu_key(u32 pressed_mask, u32 held_mask);        /* newly pressed keys / a
 void menu_tick(u32 now_ms);                            /* once per frame */
 int  menu_animating(void);
 void menu_draw(void);                                  /* renders the current band; call once per band */
+/* one frame: out() shows a band (nonzero = stop). Bands whose glyphs are not in RAM yet are shown after one card pass */
+void menu_frame(u32 *buf, int bh, int (*out)(int band, int y0));
 void menu_toast(const char *msg, u32 ms);
 void menu_goto_tab(int t);
 int  menu_compact(void);                                 /* peek mode: one line, picture visible */

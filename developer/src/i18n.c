@@ -38,6 +38,9 @@ int i18n_lang(void) { return loaded; }
 u32 i18n_generation(void) { return gen_no; }
 int i18n_adv16(const font *f, unsigned cp) { (void)f; (void)cp; return 0; }   /* the packs here are resident */
 const char *tr_card(const char *en) { return tr(en); }
+void i18n_defer(int on) { (void)on; }
+u32  i18n_deferred(void) { return 0; }
+void i18n_fetch_deferred(void) {}
 const char *tr(const char *en)
 {
     if (!nents || !en || !*en) return en;

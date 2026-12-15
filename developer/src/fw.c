@@ -367,29 +367,33 @@ static u32 band_hash[SCR_H / BAND_H + 1], hash_front; static int hash_valid;
 /* one menu frame, band by band (night 4). While NOVA owns the screen (disp_own) the swap funnel is frozen: the buffer F
  * on the scan-out is never a GPU target and never leaves the scan-out, so NOVA writes only F, only the bands that changed.
  * Without the display hooks (refused on this firmware) the old fallback: write both buffers every time. */
+static u32 r_front, r_tp, r_tf, r_sent; static int r_gone;
+static int band_out(int i, int y0)
+{
+    u32 front = r_front, hs = front ? g_band_hash() : 0, t0;
+    if (front && hash_valid && band_hash[i] == hs) return 0;
+    if (front) { disp_alive(); if (disp_front() != front) { hash_valid = 0; r_gone = 1; return 1; } }   /* handed back meanwhile (dead-man / watchdog): stop writing at once */
+    band_hash[i] = hs; r_sent++; t0 = sys_ticks();
+    if (front) g_present((u32 *)front, 0, OSD_STRIDE, 0); else g_present((u32 *)OSD0, (u32 *)OSD1, OSD_STRIDE, 0);
+    r_tp += sys_ticks() - t0; t0 = sys_ticks();
+    if (front) osd_flush(front, y0, BAND_H); else { osd_flush(OSD0, y0, BAND_H); osd_flush(OSD1, y0, BAND_H); }
+    r_tf += sys_ticks() - t0;
+    return 0;
+}
 static void render(void)
 {
     u32 tr0 = sys_ticks();
-    u32 front = disp_front(), t0, td = 0, tp = 0, tf = 0, sent = 0;
+    u32 front = disp_front();
     if (!front && disp_installed()) return;                              /* not owned (open refused / being handed back): draw nothing */
     ovl_band_claim();
     if (!front || front != hash_front) hash_valid = 0;
-    for (int y0 = 0, i = 0; y0 < SCR_H; y0 += BAND_H, i++) {
-        t0 = sys_ticks();
-        g_band(band, y0, BAND_H);
-        menu_draw();
-        u32 hs = front ? g_band_hash() : 0; td += sys_ticks() - t0;
-        if (front && hash_valid && band_hash[i] == hs) continue;
-        if (front) { disp_alive(); if (disp_front() != front) { hash_valid = 0; return; } }   /* handed back meanwhile (dead-man / watchdog): stop writing at once */
-        band_hash[i] = hs; sent++; t0 = sys_ticks();
-        if (front) g_present((u32 *)front, 0, OSD_STRIDE, 0); else g_present((u32 *)OSD0, (u32 *)OSD1, OSD_STRIDE, 0);
-        tp += sys_ticks() - t0; t0 = sys_ticks();
-        if (front) osd_flush(front, y0, BAND_H); else { osd_flush(OSD0, y0, BAND_H); osd_flush(OSD1, y0, BAND_H); }
-        tf += sys_ticks() - t0;
-    }
+    r_front = front; r_tp = r_tf = r_sent = 0; r_gone = 0;
+    menu_frame(band, BAND_H, band_out);
+    if (r_gone) return;
     hash_front = front; hash_valid = front != 0;
-    nova_diag.renders++; { u32 d = sys_ticks() - tr0; if (d > nova_diag.render_ms_max) nova_diag.render_ms_max = d; }
-    S.frames++; S.t_draw = td; S.t_present = tp; S.t_flush = tf; S.bands_sent = sent; S.front = front;
+    u32 d = sys_ticks() - tr0;
+    nova_diag.renders++; if (d > nova_diag.render_ms_max) nova_diag.render_ms_max = d;
+    S.frames++; S.t_draw = d - r_tp - r_tf; S.t_present = r_tp; S.t_flush = r_tf; S.bands_sent = r_sent; S.front = front;
 }
 
 static int file_load(const char *path, u8 *dst, u32 max)

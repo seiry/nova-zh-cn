@@ -9,8 +9,8 @@
  *   gblob    the RLE bytes the slots point at, packed; the glyphs drawn longest ago are evicted first
  *
  * Measuring text never touches the card: every character in the set is one em wide, so the advance is px*16 and a
- * missing glyph only matters when it is actually drawn. Drawing a glyph that is not cached costs two small reads
- * (the 8-byte index entry, then the RLE), and never more than once per glyph for as long as the screen stays put.
+ * missing glyph only matters when it is actually drawn. Inside menu_frame() a missing glyph is queued and the queue
+ * is read in one pass per frame (cn_fetch_deferred); anywhere else it costs an open and two small reads.
  *
  * File format: cn/tools/mkzh.py. */
 #include "cn.h"
@@ -31,7 +31,9 @@ int  cn_io_open(const char *path); int cn_io_read(void *dst, u32 n); int cn_io_s
 
 #define CN_PATH "a:\\NOVAZH.BIN"
 #define CN_NSLOT 256                     /* probe table; a screen's working set is ~80 glyphs, load ~0.3 */
+#ifndef CN_PROBE
 #define CN_PROBE 16                      /* linear probing: at ~40% load the average probe is 1.3 */
+#endif
 #define CN_HOTMAX 48                     /* glyphs prefilled per font at most (the hot prefix of the file) */
 
 typedef struct { u8 id, px; u16 n; u32 idx, blob, blob_len; u16 hot; } cnf_t;
@@ -41,6 +43,8 @@ typedef struct { u8 id, px; u16 n; u32 idx, blob, blob_len; u16 hot; } cnf_t;
 typedef struct { u32 tg; u16 off, len; u8 by, h; u16 used; } cslot;   /* used: clk() at the last draw */
 #define SLOT_TAG(e) ((e)->tg >> 16)
 #define SLOT_GI(e)  ((e)->tg & 0xffff)
+#define WANT 0xff                        /* by of a len-0 entry: drawn while deferred, cn_fetch_deferred() reads it */
+#define BATCH_GAP 16384                  /* blob bytes read through rather than seeking past them */
 #define TOMB 0xffffu                     /* an evicted entry: probing walks past it, insertion reuses it */
 #define SLOT_LIVE(e) (SLOT_TAG(e) && SLOT_TAG(e) != TOMB)
 
@@ -55,7 +59,7 @@ static cnf_t fnt[8]; static u8 nfnt;
 static signed char fmap[8];                        /* font id -> record in fnt[]; -1 = no Chinese store for it */
 static cslot *slot;
 static u8 *gblob; static u32 gcap, gused;
-static int loaded, io_held; static u32 gen = 1;
+static int loaded, io_held, defer; static u32 gen = 1, ndefer;
 static glyph g_tmp;
 volatile u32 cn_stats[8];
 u32 cn_diag[8];                                    /* arena / prefill / glyph cap / - / live / lookups / card-string reads, hits */
@@ -171,22 +175,25 @@ static int make_room(u32 need)
     compact();
     return gused + need <= gcap;
 }
+/* an index entry, read into aligned memory: x[0] blob offset / 4, x[1] len | by << 16 | h << 24. The offset is
+ * checked before it is scaled: a damaged entry must not wrap past the blob's end. */
+static int blob_ok(const cnf_t *F, const u32 *x) { u32 ln = x[1] & 0xffff; return ln && ln <= 1023 && ln <= F->blob_len && x[0] <= (F->blob_len - ln) / 4; }
 static int fetch(int id, int gi, cslot *e)
 {
-    const cnf_t *F = &fnt[fmap[id]]; u8 ib[8]; int ok = 0, io_err = 1;
+    const cnf_t *F = &fnt[fmap[id]]; u32 ib[2]; int ok = 0, io_err = 1;
     /* the platform has one sequential stream at a time (src/plat.h), and it is not ours to keep: open per glyph */
     if (cn_io_open(CN_PATH)) { io_held = 1; return 0; }
     if (!cn_io_seek(F->idx + (u32)gi * 8) && cn_io_read(ib, 8) == 8) {
         io_err = 0;
-        u32 o4 = rd32(ib); u16 ln = rd16(ib + 4);
-        if (ln && ln <= 1023 && o4 * 4 + ln <= F->blob_len) {
+        u32 o4 = ib[0]; u16 ln = (u16)ib[1];
+        if (blob_ok(F, ib)) {
             u32 need = (ln + 3) & ~3u, dst = 0, gused0 = gused; int have = 0, reuse = 0;
             /* overwrite the entry being evicted when it is big enough: a replacement then costs no space at all */
             if (SLOT_LIVE(e) && e->len && (((u32)e->len + 3) & ~3u) >= need) { dst = e->off; have = reuse = 1; }
             else if (make_room(need)) { dst = gused; gused += need; have = 1; gused0 = dst; }
             if (have) io_err = cn_io_seek(F->blob + o4 * 4) || cn_io_read(gblob + dst, ln) != (int)ln;
             if (have && !io_err) {
-                slot_put(e, id, gi, dst, ln, ib[6], ib[7]);
+                slot_put(e, id, gi, dst, ln, (u8)(ib[1] >> 16), (u8)(ib[1] >> 24));
                 cn_stats[4]++; cn_stats[7]++; ok = 1;
             } else if (have) {
                 if (reuse) slot_kill(e);                          /* its bytes may be half overwritten */
@@ -206,8 +213,12 @@ const glyph *cn_glyph(const font *f, unsigned cp, const u8 **blob)
     cn_diag[5]++;
     if (!hit || !e->len) {
         int gi = hit ? (int)SLOT_GI(e) : find_gi(cp); if (gi < 0) return 0;
-        cn_stats[3]++;
-        if (io_held || !fetch(id, gi, e)) {                 /* in the pack, card not readable now: blank, same width */
+        int ok = 0;
+        if (defer && !(SLOT_LIVE(e) && e->len)) {
+            if (!hit || e->by != WANT) slot_put(e, id, gi, 0, 0, WANT, 0);
+            ndefer++;
+        } else { cn_stats[3]++; ok = !io_held && fetch(id, gi, e); }
+        if (!ok) {                                          /* queued, or not readable now: blank, same width */
             g_tmp.off = 0; g_tmp.bx = 0; g_tmp.by = 0; g_tmp.w = 0; g_tmp.h = 0;
             g_tmp.adv16 = (unsigned short)(fnt[fmap[id]].px * 16); *blob = gblob; return &g_tmp;
         }
@@ -228,12 +239,56 @@ int cn_adv16(const font *f, unsigned cp)
     int hit = 0; cslot *e = probe(id, cp, &hit);
     if (!hit) {
         int gi = find_gi(cp); if (gi < 0) return 0;
-        if (SLOT_LIVE(e) && e->len) return fnt[fmap[id]].px * 16;   /* never evict drawn bytes to measure */
+        if (SLOT_LIVE(e) && (e->len || e->by == WANT)) return fnt[fmap[id]].px * 16;   /* never evict drawn or queued glyphs to measure */
         slot_put(e, id, gi, 0, 0, 0, 0);
     }
     return fnt[fmap[id]].px * 16;
 }
 void cn_io_retry(void) { io_held = 0; }
+
+void cn_defer(int on) { defer = on; }
+u32  cn_deferred(void) { return ndefer; }
+/* The queued glyphs in pack order (font, then glyph index, which is also blob order): per font one read of its index
+ * span, then a blob window from the first glyph outside the last one, reading through gaps under BATCH_GAP.
+ * A failed span or window spans bytes nobody asked for, so it stops the batch only: the redraw fetches glyph by glyph. */
+CN_COLD void cn_fetch_deferred(void)
+{
+    if (!loaded || io_held) return;
+    u8 w[CN_NSLOT]; int n = 0;
+    for (int i = 0; i < CN_NSLOT; i++) { cslot *e = &slot[i];
+        if (!SLOT_LIVE(e) || e->len || e->by != WANT) continue;
+        e->by = 0; cn_stats[3]++;
+        int k = n++; while (k && slot[w[k - 1]].tg > e->tg) { w[k] = w[k - 1]; k--; } w[k] = (u8)i; }
+    if (!n) return;
+    u32 cap = 0, tag = 0, g0 = 0, il = 0, ws = 0, we = 0; u32 *I = (u32 *)p_scratch(&cap); u8 *B = 0; const cnf_t *F = 0;
+    if (cn_io_open(CN_PATH)) { io_held = 1; return; }
+    for (int k = 0; k < n; k++) {
+        cslot *e = &slot[w[k]];
+        if (SLOT_TAG(e) != tag) {
+            int b = k; tag = SLOT_TAG(e); F = &fnt[fmap[tag - 1]]; g0 = SLOT_GI(e); ws = we = 0;
+            while (b + 1 < n && SLOT_TAG(&slot[w[b + 1]]) == tag) b++;
+            il = (SLOT_GI(&slot[w[b]]) - g0 + 1) * 8; B = (u8 *)I + il;
+            if (il + 1024 > cap || cn_io_seek(F->idx + g0 * 8) || cn_io_read(I, il) != (int)il) break;
+        }
+        const u32 *x = I + (SLOT_GI(e) - g0) * 2; u32 o = x[0] * 4, ln = x[1] & 0xffff;
+        if (!blob_ok(F, x)) continue;                          /* a damaged entry: left to fetch() */
+        if (o < ws || o + ln > we) {
+            ws = o; we = o + ln;
+            for (int j = k + 1; j < n && SLOT_TAG(&slot[w[j]]) == tag; j++) {
+                const u32 *y = I + (SLOT_GI(&slot[w[j]]) - g0) * 2; u32 t = y[0] * 4 + (y[1] & 0xffff);
+                if (!blob_ok(F, y) || y[0] * 4 > we + BATCH_GAP || t < we || t - ws > cap - il) break;
+                we = t;
+            }
+            if (cn_io_seek(F->blob + ws) || cn_io_read(B, we - ws) != (int)(we - ws)) break;
+        }
+        u32 need = (ln + 3) & ~3u;
+        if (!make_room(need)) break;
+        for (u32 i = 0; i < ln; i++) gblob[gused + i] = B[o - ws + i];
+        slot_put(e, (int)tag - 1, (int)SLOT_GI(e), gused, (u16)ln, (u8)(x[1] >> 16), (u8)(x[1] >> 24)); gused += need;
+        cn_stats[4]++; cn_stats[7]++;
+    }
+    cn_io_close();
+}
 
 /* ---- strings ---- */
 /* No pointer-keyed memo here on purpose. Callers do pass reusable buffers (menu.c builds a tile's subtitle into one

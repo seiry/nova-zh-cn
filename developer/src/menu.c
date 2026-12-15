@@ -1418,3 +1418,17 @@ void menu_draw(void)
     ui_toast_draw(now);
     if (iris_on()) { int t = (int)(now - opened_at); ui_iris(ease_out(clamp12(t, 380)), 2000 + t * 9); }
 }
+void menu_frame(u32 *buf, int bh, int (*out)(int band, int y0))
+{
+    u32 held = 0; int i, y0;
+    i18n_defer(1);
+    for (i = 0, y0 = 0; y0 < SCR_H; y0 += bh, i++) {
+        u32 m = i18n_deferred(); g_band(buf, y0, bh); menu_draw();
+        if (i18n_deferred() != m) held |= 1u << i; else if (out(i, y0)) { held = 0; break; }
+    }
+    i18n_defer(0);
+    if (!held) return;
+    i18n_fetch_deferred();
+    for (i = 0, y0 = 0; y0 < SCR_H; y0 += bh, i++)
+        if (held >> i & 1) { g_band(buf, y0, bh); menu_draw(); if (out(i, y0)) return; }
+}

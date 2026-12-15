@@ -63,3 +63,6 @@ int i18n_nlangs(void) { return real_i18n_nlangs() + 1; }
 const char *i18n_lang_name(int i) { const char *n = cn_lang_name(i); return n ? n : real_i18n_lang_name(i); }
 u32 i18n_generation(void) { return cn_active() ? (cn_generation() | 0x40000000u) : real_i18n_generation(); }
 int i18n_wanted(void) { int w = cn_wanted(); return w ? w : real_i18n_wanted(); }
+void i18n_defer(int on) { cn_defer(on); }
+u32  i18n_deferred(void) { return cn_deferred(); }
+void i18n_fetch_deferred(void) { cn_fetch_deferred(); }

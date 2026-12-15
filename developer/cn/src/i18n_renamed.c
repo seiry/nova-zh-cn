@@ -17,4 +17,7 @@
 #define i18n_generation  real_i18n_generation
 #define i18n_lang_name   real_i18n_lang_name
 #define i18n_nlangs      real_i18n_nlangs
+#define i18n_defer       real_i18n_defer
+#define i18n_deferred    real_i18n_deferred
+#define i18n_fetch_deferred real_i18n_fetch_deferred
 #include "../../src/i18n.c"
