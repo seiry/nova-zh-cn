@@ -328,7 +328,7 @@ Film WB
 
 # pages.c:161
 Apply each film's characteristic white balance shift (warmth / tint) before the LUT so Auto WB does not cancel it
-= 在 LUT 之前套用各胶片的特征白平衡偏移（暖度/色调），免得自动白平衡把它抵消
+= LUT 前先套用各胶片特有的白平衡偏移（暖度/色调），免被自动白平衡抵消
 
 # pages.c:162
 WB warmth
@@ -364,7 +364,7 @@ Grain (photos)
 
 # pages.c:167
 JPEG photos only (RAW untouched), through the camera's Rough Monochrome grain stage; type Lumix replaces its output by NOVA's Lumix grain. Try single shots first: long bursts may drop it; Exif may say Rough Monochrome
-= 仅 JPEG 照片（RAW 不动），走相机的粗糙单色颗粒环节；类型选 Lumix 时由 NOVA 的 Lumix 颗粒替换输出。请先试单张：长连拍可能丢失；Exif 可能记为粗糙单色
+= 仅 JPEG（RAW 不动），经相机的粗糙单色颗粒环节；类型为 Lumix 时换成 NOVA 的 Lumix 颗粒。先试单张：长连拍可能丢失；Exif 可能记为粗糙单色
 
 # pages.c:168
 Grain type
@@ -372,7 +372,7 @@ Grain type
 
 # pages.c:168
 Lumix: Panasonic's Grain Effect computed by NOVA (fine, mid-tone grain, luma only), adds ~0.7-1.1 s per JPEG (estimate). Bursts and shots under 1.5 s apart get Rough instead. Not yet tried on the camera
-= Lumix：由 NOVA 计算的松下颗粒效果（细腻、中间调、仅亮度），每张 JPEG 约增加 0.7-1.1 秒（估计）。连拍或间隔小于 1.5 秒会改用粗糙颗粒。尚未在相机上实测
+= Lumix：NOVA 算出的松下颗粒（细腻、中间调、仅亮度），每张 JPEG 约多 0.7-1.1 秒（估）。连拍或间隔不足 1.5 秒改用粗糙。未经实机测试
 
 # pages.c:169
 Texture (video / live)
@@ -380,7 +380,7 @@ Texture (video / live)
 
 # pages.c:169
 Not film grain: less noise reduction, more detail, so the sensor's own noise shows (stronger at high ISO). Subtle on the LCD: judge it on the file
-= 不是胶片颗粒：减少降噪、保留细节，让传感器自身噪点显现（高 ISO 更明显）。在 LCD 上不明显，请看文件
+= 不是胶片颗粒：少降噪、多细节，显出传感器本身的噪点（高 ISO 更明显）。LCD 上看不太出，请看文件
 
 # pages.c:170
 Options
@@ -484,7 +484,7 @@ Hidden quality
 
 # pages.c:187
 Hidden encoder modes (MP4). Records fine; clips play on a computer, not in the camera. Set back to Camera menu before power-off
-= 隐藏的编码模式（MP4）。录制正常；片段可在电脑上播放，相机内不能。关机前请改回相机菜单
+= 隐藏编码模式（MP4）。录制正常；片段只能在电脑上播放。关机前改回相机菜单
 
 # pages.c:188
 4K bitrate (experimental)
@@ -492,7 +492,7 @@ Hidden encoder modes (MP4). Records fine; clips play on a computer, not in the c
 
 # pages.c:188
 4K modes incl. 4K 24p and open gate: encoder target raised; needs a V60+ card. Experimental: may stop or block recording (then set Camera, or pull the battery). Camera at every start
-= 含 4K 24p 与开放快门的 4K 模式：提高编码器目标码率；需 V60 以上卡。实验性：可能停录或无法录制（此时改回相机，或取出电池）。每次开机回到相机
+= 4K 模式（含 4K 24p 与开放快门）：提高编码目标码率，需 V60 以上卡。实验性：可能停录或录不了（改回相机或取出电池）。每次开机回到相机
 
 # pages.c:189
 Open gate
@@ -508,7 +508,7 @@ Rec Quality 4K 24p + Aspect Ratio 4:3: 3328x2496 24p from the full sensor height
 
 # pages.c:190
 Set Rec Quality 4K 24p first. 24.00p crop, or 23.98/24.00p full width (Aspect Ratio 16:9). Not with Open gate / Hidden quality
-= 请先设录制质量为 4K 24p。24.00p 裁切，或 23.98/24.00p 全宽（画面比例 16:9）。不可与开放快门/隐藏画质同用
+= 先设录制质量 4K 24p。24.00p 裁切，或 23.98/24.00p 全宽（画面比例 16:9）。不可与开放快门/隐藏画质同用
 
 # pages.c:191
 Ultraviolet
@@ -524,7 +524,7 @@ Synchro Scan
 
 # pages.c:193
 Creative Video mode: shutter 1/frequency to remove banding from screens and lights; the camera keeps showing its Tv
-= 创意视频模式：快门 1/频率，消除屏幕与灯光的条纹；相机仍显示自己的 Tv
+= 创意视频模式：快门 1/频率，消除屏幕与灯光的条纹；相机仍显示原 Tv
 
 # pages.c:194
 Frequency
@@ -688,7 +688,7 @@ Menu style
 
 # pages.c:229
 Lumix S9: a short MENU press opens one S9-style menu for camera settings and NOVA; holding MENU still opens this NOVA menu
-= Lumix S9：短按 MENU 打开一个 S9 风格菜单（相机设置 + NOVA）；长按 MENU 仍是这个 NOVA 菜单
+= Lumix S9：短按 MENU 打开 S9 风格菜单（相机设置 + NOVA）；长按 MENU 仍是本 NOVA 菜单
 
 # pages.c:230
 S9 menu guide line
@@ -732,7 +732,7 @@ Start-up indicator
 
 # pages.c:236
 Shows that NOVA is starting and when it is ready, then disappears by itself: a chip on the screen and / or the camera's lamp
-= 显示 NOVA 正在启动以及何时就绪，然后自动消失：屏幕上的标签和/或相机指示灯
+= 提示 NOVA 正在启动和已就绪，随后自动消失：屏幕标签和/或相机指示灯
 
 # pages.c:237
 Touch control
@@ -740,7 +740,7 @@ Touch control
 
 # pages.c:237
 On by default: tap any row, drag to scroll, swipe from the left edge to go back. Off: NOVA's menus ignore taps (the panel still never reaches the camera while a menu is open)
-= 默认开启：点任意行、拖动滚动、从左边缘滑动返回。关闭：NOVA 菜单忽略触摸（菜单打开时触摸面板依然不会传到相机）
+= 默认开：点行、拖动滚动、左缘滑动返回。关：NOVA 菜单不理触摸（菜单打开时触摸仍不会传给相机）
 
 # pages.c:239
 Camera UI
@@ -800,7 +800,7 @@ Webcam: camera HUD (experimental)
 
 # pages.c:258
 Adds the camera's HDMI on-screen info to the webcam picture. Experimental: may stop the stream after some seconds. Without HUD is the stable mode
-= 把相机的 HDMI 屏显信息加到摄像头画面。实验性：几秒后可能断流。不带 HUD 是稳定模式
+= 把相机 HDMI 屏显加到摄像头画面。实验性：几秒后可能断流。不带 HUD 为稳定模式
 
 # pages.c:262
 1.2 + loader v6
@@ -1228,7 +1228,7 @@ Brightness to red
 
 # g9menu.c:214
 On: the whole picture as red brightness (blue and green stay visible). Off: red channel only
-= 开：整幅画面按红色亮度显示（蓝绿仍可见）。关：仅红色通道
+= 开：整幅画面按亮度显示为红色（蓝绿仍可见）。关：仅红色通道
 
 # g9menu.c:216
 Also as an Fn function (NOVA Fn)
@@ -1304,7 +1304,7 @@ NOVA Fn A: function
 
 # g9menu.c:229
 What that button does. Open NOVA = the NOVA menu (S9 style: its NOVA tab)
-= 该按钮做什么。打开 NOVA = NOVA 菜单（S9 样式：其 NOVA 标签页）
+= 按钮功能。打开 NOVA = NOVA 菜单（S9 样式：其 NOVA 标签页）
 
 # g9menu.c:230
 NOVA Fn B: button
@@ -1472,7 +1472,7 @@ Min. shutter speed
 
 # g9menu.h:39
 P / A photo with Auto ISO: slowest shutter before ISO goes up (AUTO = camera: 1/60, 1/f above 60 mm). Camera ISO Limit Set must be OFF
-= 自动 ISO 下的 P / A 拍照：ISO 升高前的最慢快门（AUTO = 相机：1/60，60mm 以上 1/焦距）。相机的 ISO 上限设置必须为关
+= 自动 ISO 下 P / A 拍照：升 ISO 前的最慢快门（AUTO = 相机：1/60，60mm 以上 1/焦距）。相机 ISO 上限设置须为关
 
 # g9menu.h:40
 ISO Auto min. (photo)
@@ -1488,7 +1488,7 @@ ISO Auto max. (photo)
 
 # g9menu.h:41
 ISO Auto upper limit: highest ISO for photos (camera: 3200). Camera ISO Limit Set must be OFF, or it overrides this
-= 照片的最高 ISO（相机：3200）。相机的 ISO 上限设置必须为关，否则会覆盖此项
+= 照片的最高 ISO（相机：3200）。相机 ISO 上限设置须为关，否则会覆盖此项
 
 # g9menu.h:42
 ISO Auto max. (video)
@@ -1508,11 +1508,11 @@ Enlarges the AF area on an Fn press (MF, or AFS + AF+MF with AF locked). Assign 
 
 # g9menu.h:49
 Monitor and viewfinder in red to keep your eyes dark-adapted; separate for monitor and LVF
-= 屏幕与取景器红色显示，保护暗适应；屏幕与取景器可分别设置
+= 屏幕与取景器显示为红色，保护暗适应；两者可分别设置
 
 # g9menu.h:50
 Put a NOVA function (one-press WB / style, AF scope, night mode, open NOVA ...) on a camera Fn button
-= 把某个 NOVA 功能（一键白平衡/风格、AF 放大、夜间模式、打开 NOVA…）放到相机 Fn 按钮
+= 把 NOVA 功能（一键白平衡/风格、AF 放大、夜间模式、打开 NOVA…）放到相机 Fn 键
 
 # g9menu.h:53
 Save / restore camera settings
@@ -2667,7 +2667,7 @@ Shutter sound
 = 快门声
 
 Plays SHUTTER.WAV from the card as the shutter sound. Off: the camera sound again, from NOVA's copy NOVASND.BIN. Volume: Setup > Beep
-= 用卡上的 SHUTTER.WAV 作快门声。关闭后换回相机原声（取自 NOVA 在卡上的副本 NOVASND.BIN）。音量：设置 > 提示音
+= 用卡上 SHUTTER.WAV 作快门声。关闭则换回相机原声（取自卡上副本 NOVASND.BIN）。音量：设置 > 提示音
 
 Current sound
 = 当前声音

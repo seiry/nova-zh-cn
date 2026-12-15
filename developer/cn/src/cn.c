@@ -4,7 +4,7 @@
  * cn/build-cn.sh), and the Chinese glyph set is 900 KB, so glyphs cannot be resident. What is resident:
  *
  *   strtab   nstr x {u32 id, u16 offset}   sorted by FNV-1a of the English text, exactly like src/i18n.c
- *   pool     the UTF-8 translations                       (~19 KB)
+ *   pool     the UTF-8 translations, shared tails stored once (~18 KB)
  *   slot     256 probe entries {tag, gi, off, len, by, h, used}
  *   gblob    the RLE bytes the slots point at, packed; the glyphs drawn longest ago are evicted first
  *

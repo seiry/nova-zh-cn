@@ -110,6 +110,20 @@ def rle(values):
     return out
 
 
+def pack_pool(ents):
+    """The resident pool (cn.c keeps it in the glyph arena): each distinct translation once, and one that is the
+    tail of a longer one points into it. -> (pool bytes, {translation: offset})"""
+    pool = bytearray(); at = {}
+    for v in sorted({v for _, v in ents}, key=lambda v: (-len(v), v)):
+        z = v + b'\0'; i = pool.find(z)
+        if i < 0:
+            i = len(pool); pool += z
+        at[v] = i
+    if len(pool) > 0xffff:
+        sys.exit('string pool %d B: the table offsets are u16' % len(pool))
+    return bytes(pool), at
+
+
 def pad4(b):
     return b + b'\0' * ((-len(b)) % 4)
 
@@ -130,7 +144,10 @@ def main():
     extra = [k for k in tr if k not in ens]
     if extra:
         print('%d entries not in lang/en.txt (kept: drawn through tr() at the call site): %s' % (len(extra), extra))
-    ents = sorted((fnv(k.encode()), v.encode()) for k, v in tr.items())
+    same = [k for k, v in tr.items() if k == v]
+    if same:
+        print('%d entries equal to their English text, left out of the pack (tr() returns the English): %s' % (len(same), same))
+    ents = sorted((fnv(k.encode()), v.encode()) for k, v in tr.items() if k != v)
     if len({e[0] for e in ents}) != len(ents):
         sys.exit('id collision')
     card = parse_zh(os.path.join(CN, 'lang', 'zh_card.txt'))
@@ -167,10 +184,9 @@ def main():
     cps = [ord(c) for c in chars]
 
     # strings
-    pool = bytearray(); tab = bytearray()
+    pool, at = pack_pool(ents); pool = pad4(pool); tab = bytearray()
     for h, v in ents:
-        tab += struct.pack('<IH', h, len(pool)); pool += v + b'\0'
-    pool = pad4(bytes(pool))
+        tab += struct.pack('<IH', h, at[v])
 
     # glyphs, per font
     per_font = []; report = []

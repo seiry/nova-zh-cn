@@ -134,6 +134,12 @@ def main():
                         print('MISMATCH %r font %d char %r' % (en, fid, ch))
                 pen += px * 16
     print('checked %d glyphs, %d mismatches' % (checked, bad))
+    sys.path.insert(0, HERE); from mkzh import parse_zh
+    every = parse_zh(os.path.join(CN, 'lang', 'zh.txt'))
+    wrong = [en for en, zh in every.items() if tr(en) != zh]
+    print('%d of %d cn/lang/zh.txt entries read back differently from the pack%s'
+          % (len(wrong), len(every), (': %r' % wrong[:3]) if wrong else ''))
+    bad += len(wrong)
     return 1 if bad else 0
 
 
