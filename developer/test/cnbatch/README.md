@@ -25,3 +25,4 @@ pack and runs both through the same screens. It writes `out/test/cnbatch/report.
 | B7 | drawing band 0 twice breaks the touch targets it records | a tap scripted on a cold page lands on the same row as in the baseline (final frames identical) |
 | B8 | the scratch copy reads or writes out of bounds | AddressSanitizer over the cold S9 pages and the Interface page, clean |
 | B9 | misses are counted once per draw instead of once per glyph, so the stats lie | without prefill, misses == fetches on the home screen |
+| B10 | a full probe window hands a queued (len 0) entry to another glyph: the queued glyph drops out of the batch and is counted twice; or a damaged index entry wraps the offset check and the batch copies from outside the window | built with a 2-entry probe window (`-DCN_PROBE=2`): home, S9 Interface p1 and the page flips end as the baseline, and without prefill misses == fetches. The offset check takes the length before it scales the offset (`blob_ok`) |

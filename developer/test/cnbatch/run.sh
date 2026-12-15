@@ -20,6 +20,7 @@ build() {   # $1 tree (developer/), $2 output, $3 arena bytes, $4 extra flags
 }
 for A in 46080 36864; do build "$OUT/base/developer" "$OUT/bin/base_$A" $A ""; build "$DEV" "$OUT/bin/new_$A" $A ""; done
 build "$DEV" "$OUT/bin/new_asan" 46080 "-g -fsanitize=address -fno-omit-frame-pointer"
+build "$DEV" "$OUT/bin/new_p2" 46080 "-DCN_PROBE=2"
 
 SCENES="home:%60
 s9:H E1 O %60
@@ -86,6 +87,14 @@ then ok "asan clean"; else bad "asan: $(grep -m1 ERROR "$OUT/asan.log")"; fi
 say "== B9 without prefill every miss is fetched once"
 q=$(run1 "$OUT/bin/new_46080" "$OUT/x" "%60" "NOVACN_NOPREFILL=1")
 if [ "$(f "$q" 1)" = "$(f "$q" 2)" ]; then ok "no prefill: $(f "$q" 2) misses, $(f "$q" 1) fetches"; else bad "no prefill: $(f "$q" 2) misses for $(f "$q" 1) fetches"; fi
+
+say "== B10 a 2-entry probe window: queued glyphs collide with measured and drawn ones"
+for name in home s9if1 s9flip; do sc=$(echo "$SCENES" | sed -n "s/^$name://p")
+    r=$(run1 "$OUT/bin/new_p2" "$OUT/p2" "$sc !$name" "")
+    if zh_live "$r" && cmp -s "$OUT/shots_base_46080/$name.ppm" "$OUT/p2/$name.ppm"; then ok "probe 2 $name: frame as $BASE"; else bad "probe 2 $name differs ($r)"; fi
+    q=$(run1 "$OUT/bin/new_p2" "$OUT/x" "$sc" "NOVACN_NOPREFILL=1")
+    if [ "$(f "$q" 1)" = "$(f "$q" 2)" ]; then ok "probe 2 $name no prefill: $(f "$q" 2) misses, $(f "$q" 1) fetches"; else bad "probe 2 $name no prefill: $(f "$q" 2) misses for $(f "$q" 1) fetches"; fi
+done
 
 [ $FAIL = 0 ] && say "ALL PASS" || say "SOME CHECKS FAILED"
 exit $FAIL
