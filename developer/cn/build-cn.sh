@@ -25,6 +25,7 @@
 #
 # No decrypted firmware is needed, and nothing outside out/ is written but tools/port13/v13_answers.tsv (with the images).
 set -e
+export LC_ALL=C   # the link order is the glob order of $T/*.o: en_US puts cn_hooks.o before cn.o, C after
 cd "$(dirname "$0")/.."
 DEVDIR=$PWD; B=$DEVDIR/build.sh
 FW=${FW:-12}; FLAVOUR=${FLAVOUR:-both}
