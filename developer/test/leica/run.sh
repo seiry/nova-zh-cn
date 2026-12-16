@@ -1,5 +1,5 @@
 #!/bin/sh
-# The four Leica looks on the film shelf: see test/leica/README.md.
+# The Leica looks and the Fuji shelf rows: see test/leica/README.md.
 #   sh test/leica/run.sh       BASE=<commit> (default main); BASE_PACK=<NOVA 1.0.0 NOVALUTS.BIN>; PY=<python with numpy, Pillow>
 set -e
 cd "$(dirname "$0")/../.."
@@ -64,9 +64,12 @@ for p in glob.glob(sys.argv[1] + '/*.ppm'):
     d = open(p, 'rb').read(); px = d[len(d) - W * 480 * 3:]; n.add(hashlib.md5(px[330 * W * 3:372 * W * 3]).hexdigest())
 print(len(n))" "$3"
 }
+added=$("$PY" -c "
+import sys; sys.path.insert(0, 'gen'); import looks_lib as LL
+print(' '.join(str(sum(sh == s for _, sh, _ in LL.LEICA + LL.FUJI)) for s in ('COLOUR', 'SLIDE', 'B&W', 'CINE', 'LUMIX', 'CREATIVE')))")
 for s in 0 1 2 3 4 5; do
     b=$(shelf "$OUT/bin/base" $s "$OUT/x/base"); n=$(shelf "$OUT/bin/new" $s "$OUT/x/new")
-    want=$b; [ $s = 0 ] || [ $s = 2 ] && want=$((b + 2))
+    want=$((b + $(echo $added | cut -d' ' -f$((s + 1)))))
     if [ "$n" = "$want" ]; then ok "shelf $s: $b -> $n films"; else bad "shelf $s: $b -> $n films, expected $want"; fi
 done
 shots() {   # $1 key script, then the screenshot names it must leave in $OUT/shots

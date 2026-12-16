@@ -5,7 +5,7 @@ import numpy as np
 
 DEV = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 sys.path[:0] = [os.path.join(DEV, 'gen'), os.path.join(DEV, 'tools')]
-import leica, cube2gx3 as C
+import leica, looks_lib as LL, cube2gx3 as C
 
 BASE_SHA = 'bd14acf9eec5be24b6e6ba1f49c0d7b253ea66fe0b229aa640fe01d9875343a8'   # NOVA-1.0.0.zip NOVA-MANIFEST.json
 RS = 2212
@@ -33,15 +33,16 @@ say(got == pin, 'L6 records %d..%d byte-identical to test/leica/records.sha256%s
 LOOKS, FILMS = 'const look looks[]={', 'const filmspec filmdb[] = {'
 lk_new, lk_base = rows(os.path.join(DEV, 'src', 'looks.c'), LOOKS), rows(sys.argv[3], LOOKS)
 fd_new, fd_base = rows(os.path.join(DEV, 'src', 'filmdb.c'), FILMS), rows(sys.argv[4], FILMS)
-say(lk_new[:len(lk_base)] == lk_base and fd_new[:len(fd_base)] == fd_base and len(lk_new) == len(lk_base) + 4 == len(fd_new),
+NEW = LL.LEICA + LL.FUJI
+say(lk_new[:len(lk_base)] == lk_base and fd_new[:len(fd_base)] == fd_base and len(lk_new) == len(lk_base) + len(NEW) == len(fd_new),
     'L2 the %d older looks and shelf rows unchanged; %d looks now' % (len(lk_base), len(lk_new)))
 
 ROW = re.compile(r'^ \{"([^"]+)","[^"]*",\{[0-9,]+\},\w+,(\d+),(-?\d+),(\d+),(\d+),(-?\d+),(\d+),(\d+),\{[^}]*\},"([^"]*)"\},$')
 bad = []
-for l in lk_new[len(lk_base):]:
+for l, (want, shelf, rname) in zip(lk_new[len(lk_base):], NEW):
     m = ROW.match(l); name, mono, lut, lutname = m.group(1), int(m.group(5)), int(m.group(6)), m.group(9)
-    if not (0 <= lut < len(rec) and rec[lut][0] == lutname == name and mono == ('Mono' in name)): bad.append(name)
-say(not bad, 'L3 every Leica look names its own pack record and mono flag%s' % (': ' + ', '.join(bad) if bad else ''))
+    if not (name == want and 0 <= lut < len(rec) and rec[lut][0] == lutname == rname and mono == (shelf == 'B&W')): bad.append(want)
+say(not bad, 'L3 every new look (%s) names its own pack record and mono flag%s' % (', '.join(n for n, _, _ in NEW), ': ' + ', '.join(bad) if bad else ''))
 
 S = leica.sample('standard'); held = ~leica.split(S.shape); par = leica.load()['looks']
 for lid, name, kind in leica.LOOKS:
