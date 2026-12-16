@@ -88,14 +88,15 @@ card; sim "T0 b30 D b30 D b30 D b30 D b30 R b30 S P L P b20 C"
 check "C8 no look, no out-of-bounds read (AddressSanitizer)" "$(last look)" "0 -"
 
 say "== C9 a film that fails to load leaves the film in use"
-card; sim "J$VIVID I ^$OLD_PACK J$NATURAL I"
+card; sim "J$VIVID I ^$OLD_PACK J$NATURAL I o I"
 check "C9 Leica Natural refused" "$(last select | tail -1)" "$NATURAL -> 0"
-check "C9 the engine keeps Leica Vivid's table" "$(last state | sort -u | wc -l | tr -d ' ')|$(last state | head -1 | cut -d' ' -f6)" "1|1"
+check "C9 the engine keeps Leica Vivid's table, no plan published" "$(last state | head -2 | sort -u | wc -l | tr -d ' ')|$(last state | head -1 | cut -d' ' -f6)" "1|1"
+check "C9 re-applied afterwards: still Leica Vivid's table (the cache kept it)" "$(last state | sed -n 3p | cut -d' ' -f5,6)" "$(last state | head -1 | cut -d' ' -f5,6)"
 
 say "== C10 a failed load keeps the variant and the LUT"
 card; sim "J$P400 F"; sed -i.bak 's/^film_var=.*/film_var=1/' "$OUT/card/NOVA.CFG"
 sim "o I ^$OLD_PACK J$VIVID I C"
-check "C10 Portrait 400 variant 1 untouched" "$(last state | sort -u | wc -l | tr -d ' ')|$(last state | head -1 | cut -d' ' -f2)|$(last look)" "1|1|$P400 Portrait 400"
+check "C10 Portrait 400 variant 1 untouched, no plan published" "$(last state | sort -u | wc -l | tr -d ' ')|$(last state | head -1 | cut -d' ' -f2)|$(last look)" "1|1|$P400 Portrait 400"
 
 say "== C11 a NOVA.CFG of an earlier test build of this branch"
 card; gxl 1 Alpha; sim F
@@ -103,7 +104,7 @@ sed -i.bak 's/^look=.*/look=101\
 lookname=Alpha/' "$OUT/card/NOVA.CFG"
 sim "C A"
 check "C11 look=101 + lookname=Alpha: the card look" "$(last look)" "$((N + 1)) Alpha (card)"
-check "C11 the earlier form is queued for a rewrite" "$(last autosave | grep -c 'deferred [1-9]')" "1"
+check "C11 not rewritten at start: only a setting change writes the file" "$(last autosave)" "writes 0 deferred 0"
 sed -i.bak 's/^look=.*/look=97/; s/^lookname=.*/lookname=Leica Vivid/' "$OUT/card/NOVA.CFG"
 sim C; check "C11 look=97 + lookname=Leica Vivid: the built-in" "$(last look)" "$VIVID Leica Vivid"
 card; sim "J$VIVID F"; sed -i.bak 's/^end$/later_key=1\
@@ -111,6 +112,6 @@ end/' "$OUT/card/NOVA.CFG"
 sim "C A"; check "C11 a file this build wrote, plus a key of a later release: read, not rewritten" "$(last look)|$(last autosave)" "$VIVID Leica Vivid|writes 0 deferred 0"
 
 ls "$OUT"/asan* > /dev/null 2>&1 && { bad "AddressSanitizer reports: $(ls "$OUT"/asan* | tr '\n' ' ')"; cat "$OUT"/asan* | head -30 >> "$R"; }
-[ $NPASS = 22 ] || bad "$NPASS checks passed of 22"
+[ $NPASS = 23 ] || bad "$NPASS checks passed of 23"
 [ $FAIL = 0 ] && say "ALL PASS" || say "SOME CHECKS FAILED"
 exit $FAIL

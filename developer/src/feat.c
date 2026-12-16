@@ -134,7 +134,6 @@ static void fam_mixer(u32 base, void *ctx)
         } }
 }
 static void grain_apply(void); static int film_load(int lk, int var);
-static int look_missing;
 void feat_apply_look(void)
 {
     pstyle_restore_all_rows(); pstyle_restore_all_families();           /* always start from the factory data */
@@ -169,7 +168,6 @@ void feat_apply_look(void)
     feat_apply_engine();
     grain_apply();
     pstyle_refresh();                                                    /* the firmware recomputes the style at the next live frame */
-    look_missing = film_missing;
     set_status(film_missing ? feat_film_missing : vb ? "V-Log L base for the Live LUT" : look_on ? "Film loaded" : (tone_active() ? "Tone tuner applied" : "Camera style restored"));
 }
 /* ---------- stills grain (firmware's Rough-Monochrome grain stage, grain.c / map/grain-stage.md) ----------
@@ -888,11 +886,9 @@ void feat_film_loading(void) { if (lut_vbase()) { cfg.lut = 0; stash_on = 0; } g
 int feat_select_look(int lk, int loading)
 {
     if (!feat_film_available(lk)) return 0;
-    int prev = cfg.look, lut = cfg.lut, var = cfg.film_var, st = stash_on, gs = grain_session;
+    if (feat_film_is_lut(lk)) { int var = loading ? 0 : cfg.film_var; if (var < 0 || var > looks[lk - 1].nvar) var = 0; if (!film_load(lk, var)) return 0; }
     if (loading) feat_film_loading();
-    cfg.look = lk; feat_apply_look();
-    if (!look_missing) return 1;
-    cfg.look = prev; cfg.lut = lut; cfg.film_var = var; stash_on = st; grain_session = gs; feat_apply_look(); return 0;
+    cfg.look = lk; feat_apply_look(); return 1;
 }
 /* V-Log L films load their companion LUT automatically (built-in tables, vlogluts.h): "V-Log L" -> V-Gamut,
  * "V-Log L (709 colour)" -> black lift; look files from the card whose name starts with "VLogL" -> lift (V-Gamut if the
@@ -1210,7 +1206,7 @@ static int write_verified(const char *path, const char *buf, int n)
     u32 h; int len; return file_hash(path, &h, &len) == 0 && len == n && h == fnv(buf, n) ? 0 : -2;
 }
 volatile u32 cfg_stats[6];                                              /* writes, write failures, skipped (equal), deferred (unsafe), loads ok, loads rejected */
-static u32 as_seen, as_written, as_change_t, as_check_t, as_key_t; static int as_init, as_force, cfg_stale;
+static u32 as_seen, as_written, as_change_t, as_check_t, as_key_t; static int as_init, as_force;
 static int cfg_write_now(void)
 {
     char *buf = nova_scratch; int n = cfg_serialize(buf); u32 h = fnv(buf, n);
@@ -1232,6 +1228,7 @@ static int cfg_write_safe_now(int open)                                 /* the c
 }
 #ifdef CUBE_HOST
 int feat_write_cfg_now(void) { return cfg_write_now(); }
+u32 feat_plan_serial(void) { return lut_serial; }
 #endif
 void feat_autosave_tick(u32 now, int open)
 {
@@ -1241,7 +1238,7 @@ void feat_autosave_tick(u32 now, int open)
     if (!nova_running() || now - as_check_t < 500) return;
     as_check_t = now;
     int n = cfg_serialize(nova_scratch); u32 h = fnv(nova_scratch, n);
-    if (!as_init) { as_init = 1; as_seen = h; as_written = cfg_stale ? ~h : h; return; }   /* start-up state counts as saved, an old look form does not */
+    if (!as_init) { as_init = 1; as_seen = as_written = h; return; }      /* the state right after start-up counts as saved */
     if (h != as_seen) { as_seen = h; as_change_t = now; }
     if (h == as_written) { as_force = 0; return; }
     if (!as_force && now - as_change_t < 2000) return;                   /* debounce: 2 s after the last change */
@@ -1320,8 +1317,7 @@ static void cfg_parse(char *buf)
         while (*l && *l != '\n') l++; if (*l) l++;
     }
     if (lookname[0]) {                                                   /* card looks among card looks (the same file first), built-in among built-in; never a guess */
-        cfg_stale = !lookfile && cfg.look;                               /* test builds before look_legacy(): look= counted 100 built-ins */
-        int card = lookfile || cfg.look > 100;
+        int card = lookfile || cfg.look > 100;                           /* test builds before look_legacy(): look= counted 100 built-ins */
         int f = 0, hits = 0, i0 = card ? n_looks + 1 : 1, i1 = card ? look_count() : n_looks;
         for (int i = i0; i <= i1; i++) if (name20(look_get(i)->name, lookname)) { f = i; hits++; if (lookfile && user_file[i - 1 - n_looks] == lookfile) { hits = 1; break; } }
         cfg.look = hits == 1 ? f : 0;

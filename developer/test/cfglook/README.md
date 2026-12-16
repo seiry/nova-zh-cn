@@ -3,9 +3,10 @@
 `NOVA.CFG` keeps the selected film. `look=` stays in NOVA 1.0.0's numbering (its 96 built-in looks, then the card's
 `LOOKnn.GXL` looks in file order), so an older release reads the same film. A built-in look newer than 1.0.0 is written
 as `look=0` plus `lookname=`, and a card look adds `lookname=` and `lookfile=` (the nn of `LOOKnn.GXL`). Selecting a
-film goes through `feat_select_look()`, which reports failure when the film's table does not load and puts everything
-back as it was: the look, its variant, the LUT and the table the engine uses. A file in another form (an earlier test
-build of this branch wrote `look=97..` with `lookname=` and no `lookfile=`) is read and then rewritten once; any other file is rewritten only when a setting changes, so keys of a later release survive.
+film goes through `feat_select_look()`, which reads the film's table before it changes anything: when the read fails it
+reports failure and nothing has changed (look, variant, LUT, grain hooks, the engine plan). A file of an earlier test
+build of this branch (`look=97..` with `lookname=` and no `lookfile=`) is read correctly. No file is rewritten at start:
+the current form is written at the next setting change, so keys of a later release survive until then.
 
 `sh test/cfglook/run.sh` builds the host simulator with AddressSanitizer, gives it a card folder (`SIM_CARD`, which
 holds `NOVA.CFG` and the `LOOKnn.GXL` files), runs it in the script's own shell, restarts it between steps and writes `out/test/cfglook/report.txt`. It
@@ -24,7 +25,7 @@ needs the 330-record `out/NOVALUTS.BIN` (`test/leica/run.sh` builds it) and the 
 | C6 | the card is swapped for one with an older pack mid-session: the film is reported loaded though its table never loaded, and the failure sticks after the right card is back | with the 1.0.0 pack, selecting Leica Vivid fails and `Portrait 400` stays selected; with the 330-record pack again the same selection succeeds, also when no look was selected before (nothing else reloads a table in between) |
 | C7 | the Off canister on the LUMIX shelf (look 0) plays the loading animation, which reads `looks[-1]` | with a film selected, Off loaded from the LUMIX shelf: no look selected, and AddressSanitizer reports nothing |
 | C8 | the live preview on the LUMIX shelf reaches Off and reads `looks[-1]` for its name and record | the shelf walked onto Off with the preview on and back: no look, and AddressSanitizer reports nothing |
-| C9 | a film whose table does not load overwrites the cached table of the film in use: the engine shows a broken or missing film | Leica Vivid loaded, the 1.0.0 pack, Leica Natural refused: the engine's table is on and its hash unchanged |
-| C10 | a refused film still resets what loading a film resets (variant, LUT, grain session) | `Portrait 400` variant 1 restored at start, Leica Vivid refused on the 1.0.0 pack: variant, LUT and table unchanged |
-| C11 | a file of an earlier test build of this branch (`look=101` and `lookname=` for a card look, no `lookfile=`) restores another look, and is never brought to the current form | `look=101` + `lookname=Alpha`: the card look, and autosave queues a rewrite; `look=97` + `lookname=Leica Vivid`: Leica Vivid; a file this build wrote, with a key this build does not know added, queues no rewrite |
-| all | a step fails and the suite still says ALL PASS | every simulator run must exit 0 with an empty AddressSanitizer log (checked in the script's shell, never in a `$(...)` subshell), and all 22 checks must print PASS |
+| C9 | a film whose table does not load overwrites or drops the cached table of the film in use, or publishes an engine plan on its way to failing | Leica Vivid loaded, the 1.0.0 pack, Leica Natural refused: the engine's table and plan serial unchanged; re-applied afterwards, still Leica Vivid's table |
+| C10 | a refused film still resets what loading a film resets (variant, LUT, grain session), or applies anything at all | `Portrait 400` variant 1 restored at start, Leica Vivid refused on the 1.0.0 pack: variant, LUT, table and plan serial unchanged |
+| C11 | a file of an earlier test build of this branch (`look=101` and `lookname=` for a card look, no `lookfile=`) restores another look, or is rewritten at start (over a file `NOVA.NEW` recovered, or after a card swap) | `look=101` + `lookname=Alpha`: the card look, and autosave queues no write; `look=97` + `lookname=Leica Vivid`: Leica Vivid; a file this build wrote, with a key this build does not know added, queues no rewrite |
+| all | a step fails and the suite still says ALL PASS | every simulator run must exit 0 with an empty AddressSanitizer log (checked in the script's shell, never in a `$(...)` subshell), and all 23 checks must print PASS |
