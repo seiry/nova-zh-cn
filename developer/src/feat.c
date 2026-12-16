@@ -15,6 +15,8 @@
 #include "i18n.h"
 config cfg;
 const int nova_look_size = sizeof(look);       /* for the PC tools / emu.py */
+const int nova_look_off_rec = __builtin_offsetof(look, rec), nova_look_off_has_fam = __builtin_offsetof(look, has_fam),
+          nova_look_off_lut = __builtin_offsetof(look, lut), nova_look_off_grain = __builtin_offsetof(look, grain);
 static char status[80];
 const char *feat_status(void) { return status; }
 static void set_status(const char *s) { int i = 0; while (s[i] && i < 78) { status[i] = s[i]; i++; } status[i] = 0; }
@@ -102,6 +104,7 @@ int look_curve_y(int look, int x)
 static int look_on;
 static void companion_lut(void);
 #include "vlogluts.h"
+_Static_assert(N_VLOG_LUTS == BUILTIN_LUTS, "MAXLUT counts BUILTIN_LUTS built-in LUTs");
 static int lut_vbase(void);               /* 1 = the active Live LUT has the V-Log L base (Real Time LUT model) */
 #define LOOK_STYLES 7                                    /* Standard .. Portrait (Custom resolves to one of them) */
 static void family_edit_all(int nfam, void (*fn)(u32 base, void *ctx), void *ctx) { for (int f = 0; f < nfam; f++) fn(FW_FAMILY_TABLE + (u32)f * FW_FAMILY_SIZE, ctx); }
@@ -164,7 +167,7 @@ void feat_apply_look(void)
     feat_apply_engine();
     grain_apply();
     pstyle_refresh();                                                    /* the firmware recomputes the style at the next live frame */
-    set_status(film_missing ? "Film LUT not found: copy the build-2 NOVALUTS.BIN to the card" : vb ? "V-Log L base for the Live LUT" : look_on ? "Film loaded" : (tone_active() ? "Tone tuner applied" : "Camera style restored"));
+    set_status(film_missing ? feat_film_missing : vb ? "V-Log L base for the Live LUT" : look_on ? "Film loaded" : (tone_active() ? "Tone tuner applied" : "Camera style restored"));
 }
 /* ---------- stills grain (firmware's Rough-Monochrome grain stage, grain.c / map/grain-stage.md) ----------
  * Effective level: the Grain setting (Film default / Off / Low / Standard / High); "Film default" = the loaded film's
@@ -649,7 +652,7 @@ static void luts_rescan_card(void)                /* keeps a selected card LUT o
 /* b24: card .cube tables converted ONCE (per card scan) to 9x9x9 by a background step in NOVA's task (file gate, one file
  * per step, only while the menu is closed or the cursor has rested 300 ms), so scrolling the Custom list never parses a
  * file. cube_rc[] = the last cube_convert result per file (USB: symbol cube_rc; 0 ok, <0 CUBE_E_*). */
-#define CUBE_CACHE 9                              /* > the free LUT slots (MAXLUT 340, pack 330 + 2 built-in: 8 for .GX3 and .cube) */
+#define CUBE_CACHE 9
 static u8 cube_title_vlog[MAXCUBE];               /* 1 = TITLE mentions V-Log (set by the background converter) */
 static int has_vlog(const char *t);
 static u8 cube_cache[CUBE_CACHE][1641];            /* 2187 node values of 6 bits each, packed (memory: the PC-loaded build must stay below the journal) */
@@ -703,6 +706,7 @@ int feat_lut_table(int idx, u8 *dst)
 static u8 film_tab[2187] FAR, comp_tab[2187] FAR;
 static int film_key = -1, film_ok;                    /* film_key = look * 8 + variant of film_tab */
 static int name19(const char *a, const char *b) { for (int i = 0; i < 19; i++) { if (a[i] != b[i]) return 0; if (!a[i]) return 1; } return 1; }
+static int name20(const char *a, const char *b) { for (int i = 0; i < 20; i++) { if (a[i] != b[i]) return 0; if (!a[i]) return 1; } return 1; }
 int feat_film_lut_index(int lk, int var)              /* pack index of film lk (variant var, 0 = canonical); -1 none, -2 missing */
 {
     if (lk <= 0 || lk > n_looks) return -1;
@@ -716,6 +720,8 @@ int feat_film_lut_index(int lk, int var)              /* pack index of film lk (
     if (var > 0 && var <= L->nvar && !shift && L->var[var - 1] >= 0 && L->var[var - 1] < n_pack_luts) idx = L->var[var - 1];
     return idx;
 }
+const char feat_film_missing[] = "Film LUT not found: copy the build-2 NOVALUTS.BIN to the card";
+int feat_film_available(int lk) { return !feat_film_is_lut(lk) || feat_film_lut_index(lk, 0) >= 0; }
 int feat_film_is_lut(int lk) { return lk > 0 && lk <= n_looks && looks[lk - 1].lut >= 0; }
 int feat_film_nvar(int lk) { return lk > 0 && lk <= n_looks ? looks[lk - 1].nvar : 0; }
 const char *feat_film_var_name(int lk, int var) { int i = feat_film_lut_index(lk, var); return i >= 0 ? lut_name[i] : "-"; }
@@ -1167,6 +1173,7 @@ static int cfg_serialize(char *buf)
     EXTRA_ITEMS(X)
 #undef X
     if (cfg.lut > 0 && cfg.lut <= n_luts) { p = s_cat(p, "lutname="); p = s_cat(p, lut_name[cfg.lut - 1]); *p++ = '\n'; *p = 0; }   /* the LUT list depends on the card: found again by name */
+    if (cfg.look > 0 && cfg.look <= look_count()) { p = s_cat(p, "lookname="); p = s_cat(p, look_get(cfg.look)->name); *p++ = '\n'; *p = 0; }
     for (int i = 0; i < n_base && p < buf + NOVA_SCRATCH - 600; i++) { p = s_cat(p, "lutbase."); p = s_cat(p, base_name[i]); *p++ = '='; *p++ = (char)('0' + base_val[i]); *p++ = '\n'; *p = 0; }   /* card LUT bases */
     p = s9_cfg_save(p);                                                  /* S9: options + My Menu (< 256 bytes) */
     p = s_cat(p, "end\n");
@@ -1267,9 +1274,10 @@ static int cfg_valid(const char *buf, int n)                            /* v2: h
     if (!v2) return n > 0 && buf[0] != '#';
     return n >= 4 && buf[n - 4] == 'e' && buf[n - 3] == 'n' && buf[n - 2] == 'd' && buf[n - 1] == '\n' && (n == 4 || buf[n - 5] == '\n');
 }
+#define LEGACY_N_LOOKS 96                        /* NOVA.CFG without lookname= counts card looks after 96 built-in ones */
 static void cfg_parse(char *buf)
 {
-    char lutname[24]; lutname[0] = 0;
+    char lutname[24], lookname[24]; lutname[0] = lookname[0] = 0;
     for (char *l = buf; *l;) {
         char *e = l; while (*e && *e != '=' && *e != '\n') e++;
         if (*e == '=' && *l != '#') { int v = 0, neg = 0, digits = 0; char *q = e + 1; if (*q == '-') { neg = 1; q++; } while (*q >= '0' && *q <= '9') { v = v * 10 + (*q++ - '0'); digits++; } if (neg) v = -v;
@@ -1283,12 +1291,16 @@ static void cfg_parse(char *buf)
             EXTRA_ITEMS(X)
 #undef X
             if (keyeq(l, "lutname", kl)) { int k = 0; for (const char *r = e + 1; *r && *r != '\n' && *r != '\r' && k < 19; r++) lutname[k++] = *r; lutname[k] = 0; }
+            if (keyeq(l, "lookname", kl)) { int k = 0; for (const char *r = e + 1; *r && *r != '\n' && *r != '\r' && k < 20; r++) lookname[k++] = *r; lookname[k] = 0; }
             if (kl > 8 && kl < 8 + CUBE_NAME_LEN && l[0] == 'l' && l[1] == 'u' && l[2] == 't' && l[3] == 'b' && l[4] == 'a' && l[5] == 's' && l[6] == 'e' && l[7] == '.') {
                 char nm[CUBE_NAME_LEN]; int k = 0; for (const char *r = l + 8; r < e; r++) nm[k++] = *r; nm[k] = 0; base_store(nm, v); }
         }
         while (*l && *l != '\n') l++; if (*l) l++;
     }
-    if (cfg.look > look_count()) cfg.look = 0;
+    if (cfg.look > 0 && lookname[0]) {                                   /* the same look by name: built-in looks are added, card looks come and go */
+        if (cfg.look > look_count() || !name20(look_get(cfg.look)->name, lookname)) { int f = 0; for (int i = 1; i <= look_count() && !f; i++) if (name20(look_get(i)->name, lookname)) f = i; cfg.look = f; }
+    } else if (cfg.look > LEGACY_N_LOOKS) cfg.look += n_looks - LEGACY_N_LOOKS;
+    if (cfg.look > look_count() || !feat_film_available(cfg.look)) cfg.look = 0;
     if (cfg.lut > 0 && lutname[0]) {                                     /* same LUT as before, wherever it is in today's list */
         if (cfg.lut > n_luts || !name19(lut_name[cfg.lut - 1], lutname)) { int f = 0; for (int i = 0; i < n_luts && !f; i++) if (name19(lut_name[i], lutname)) f = i + 1; cfg.lut = f; }
     }
