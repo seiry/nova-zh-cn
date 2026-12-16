@@ -402,3 +402,11 @@ Smooth mono, open shadows, after Leica samples
 # LEICA Monochrome HC
 Hard mono, deep blacks, after Leica samples
 = 硬调黑白，黑色深沉，按徕卡样张拟合
+
+# FUJIFILM PRO Neg. Std
+Soft studio skin tones
+= 柔和自然的人像肤色
+
+# FUJIFILM PRO Neg. Hi
+Portrait colour, more punch
+= 人像色彩，反差更强
