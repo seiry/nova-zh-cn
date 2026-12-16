@@ -71,7 +71,7 @@ static item look_items[140 + MAX_USER_LOOKS]; static page look_pages[N_LOOK_GROU
 static item lut_items[MAXLUT + 1]; static page lut_pages[N_LUT_GROUPS]; static item lut_index[N_LUT_GROUPS + 1]; static int n_lut_index;
 static const char *inf_look_on(item *it) { return cfg.look == it->min ? "Active" : ""; }
 static const char *inf_lut_on(item *it) { return cfg.lut == it->min ? "Active" : ""; }
-static void pick_look(item *it) { if (!feat_select_look(cfg.look == it->min ? 0 : it->min)) { menu_toast(feat_film_missing, 3000); return; } menu_toast(cfg.look ? look_get(cfg.look)->name : "Look off", 1200); }
+static void pick_look(item *it) { if (!feat_select_look(cfg.look == it->min ? 0 : it->min, 0)) { menu_toast(feat_film_missing, 3000); return; } menu_toast(cfg.look ? look_get(cfg.look)->name : "Look off", 1200); }
 static void pick_lut(item *it) { feat_lut_select(cfg.lut == it->min ? 0 : it->min); menu_toast(cfg.lut ? lut_name[cfg.lut - 1] : (it->min ? "Could not load LUT" : "LUT off"), 1200); }
 static void look_side(const page *p, int sel, int x, int y, int w, int h) { preview_look = p->items[sel].min; curve_panel(p, sel, x, y, w, h); preview_look = -1; }
 static const char *inf_cur_look(item *it) { (void)it; return cfg.look ? look_get(cfg.look)->name : "Off"; }

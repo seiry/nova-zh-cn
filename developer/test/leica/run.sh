@@ -45,7 +45,7 @@ build() {   # $1 tree (developer/), $2 output, $3 glyph arena
         src/cube.c src/opengate.c src/ui.c src/can.c src/filmdb.c src/lutc.c src/g9menu.c src/s9menu.c \
         cn/host/stubs.c cn/src/cn.c cn/src/cn_hooks.c cn/src/i18n_renamed.c "$DEV/cn/host/pfile.c")
 }
-BASE_ARENA=45568; NEW_ARENA=46592; STRESS_ARENA=45056   # v1.3 release glyph arenas (cn/build-cn.sh prints them)
+BASE_ARENA=45568; NEW_ARENA=46080; STRESS_ARENA=45056   # v1.3 release glyph arenas (cn/build-cn.sh prints them)
 build "$OUT/base/developer" "$OUT/bin/base" 46080
 build "$DEV" "$OUT/bin/new" 46080
 build "$OUT/base/developer" "$OUT/bin/base_rel" $BASE_ARENA

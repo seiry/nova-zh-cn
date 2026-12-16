@@ -323,8 +323,7 @@ static void shelf_switch(int dir)
 }
 static int load_film(int f)
 {
-    if (!feat_film_available(f)) { menu_toast(feat_film_missing, 3000); return 0; }
-    feat_film_loading(); if (!feat_select_look(f)) { menu_toast(feat_film_missing, 3000); return 0; }
+    if (!feat_select_look(f, 1)) { menu_toast(feat_film_missing, 3000); return 0; }
     if (f > 0) { int k = 0; for (int i = 0; i < nrecent; i++) if (recent[i] != f && k < 7) recent[k++] = recent[i]; for (int i = k; i > 0; i--) recent[i] = recent[i - 1]; recent[0] = f; nrecent = k + 1; }
     return 1;
 }
