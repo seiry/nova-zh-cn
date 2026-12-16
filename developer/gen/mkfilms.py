@@ -165,12 +165,15 @@ CUSTOM = {   # look name -> (brand, stock name, process, iso, shelf, label)
     'Leica Natural': ('LEICA', 'Natural', 'DIGITAL', 100, 'COLOUR', LEICA('NATURAL', 'NAT')),
     'Leica Monochrome': ('LEICA', 'Monochrome', 'DIGITAL', 100, 'B&W', LEICA('MONOCHROME', 'MON', (GRAY, 22), W)),
     'Leica Mono HC': ('LEICA', 'Monochrome HC', 'DIGITAL', 100, 'B&W', LEICA('MONOCHROME', 'HC', (GRAY, 22), W)),
+    'Studio Neg': ('FUJIFILM', 'PRO Neg. Std', 'C-41', 160, 'COLOUR', L(BAND, (GREEN, 62), (GREEN, 150), W, W, W, 'FUJIFILM', 'PRO NEG', 'STD', 'PORTRAIT')),
+    'Studio Neg Hi': ('FUJIFILM', 'PRO Neg. Hi', 'C-41', 160, 'COLOUR', L(BAND, (GREEN, 62), (CRIMSON, 118), W, W, W, 'FUJIFILM', 'PRO NEG', 'HI', 'PORTRAIT')),
 }
 # build 3: shelf text (<= 48) for the films that now come from t3mujinpack instead of a NOVA recipe
 SHORT_DESC = {'Golden 200': 'Golden hour, all day long (t3mujinpack)', 'Max 400': 'Punchy consumer colour (t3mujinpack)',
               'Tungsten 800': 'Cine film look, soft lifted colour (t3mujinpack)', 'Daylight 50': 'Crisp daylight cine colour (t3mujinpack)',
               'Leica Vivid': 'Bold colour and contrast, after Leica samples', 'Leica Natural': 'Soft colour, lifted blacks, after Leica samples',
-              'Leica Monochrome': 'Smooth mono, open shadows, after Leica samples', 'Leica Mono HC': 'Hard mono, deep blacks, after Leica samples'}
+              'Leica Monochrome': 'Smooth mono, open shadows, after Leica samples', 'Leica Mono HC': 'Hard mono, deep blacks, after Leica samples',
+              'Studio Neg': 'Soft studio skin tones', 'Studio Neg Hi': 'Portrait colour, more punch'}
 assert all(len(v) <= 48 for v in SHORT_DESC.values())
 # inspired_by -> M-Film key (the rest are matched by name against M-Film's film list)
 INSPIRED = {'Fujichrome Velvia': 'velvia50', 'Fujichrome Astia': 'astia100f', 'Fujichrome Provia 400X': 'provia400x', 'Fujicolor Reala Ace': 'reala100',

@@ -116,6 +116,8 @@ const look looks[]={
  {"Leica Natural","",rec_standard,0,0,0,2,0,327,0,0,{-1,-1,-1,-1},"Leica Natural"},
  {"Leica Monochrome","",rec_standard,0,0,0,3,1,328,0,0,{-1,-1,-1,-1},"Leica Monochrome"},
  {"Leica Mono HC","",rec_standard,0,0,0,3,1,329,0,0,{-1,-1,-1,-1},"Leica Mono HC"},
+ {"Studio Neg","",rec_standard,0,0,0,2,0,282,0,0,{-1,-1,-1,-1},"X-T3 ProNeg Std"},
+ {"Studio Neg Hi","",rec_standard,0,0,0,2,0,281,0,0,{-1,-1,-1,-1},"X-T3 ProNeg Hi"},
 };
-const int n_looks=100;
+const int n_looks=102;
 const char *const look_groups[]={"Cinema","Lumix-style","Film colour","Film B&W","Creative"};
