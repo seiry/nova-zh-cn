@@ -886,7 +886,6 @@ const u8 *feat_vlog_preview(void) { return vlog_preview; }
 void feat_film_loading(void) { if (lut_vbase()) { cfg.lut = 0; stash_on = 0; } grain_session = 1; cfg.film_var = 0; }
 int feat_select_look(int lk, int loading)
 {
-    if (!feat_film_available(lk)) return 0;
     if (feat_film_is_lut(lk)) { int var = loading ? 0 : cfg.film_var; if (var < 0 || var > looks[lk - 1].nvar) var = 0; if (!film_load(lk, var)) return 0; }
     if (loading) feat_film_loading();
     cfg.look = lk; feat_apply_look(); return 1;
