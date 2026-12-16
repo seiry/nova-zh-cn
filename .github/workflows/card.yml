@@ -1,0 +1,71 @@
+# Builds the Chinese card (developer/cn/build-card.sh) for every push to main and every pull request, and uploads it as the
+# run's artifact: GX80LDR.BIN, NOVA12.BIN, NOVA13.BIN, NOVALUTS.BIN, NOVAZH.BIN. No firmware: v1.3 replays
+# developer/tools/port13/v13_answers.tsv.
+name: Card
+
+on:
+  push:
+    branches: [main]
+    paths: ['developer/**', '.github/workflows/card.yml']
+  pull_request:
+    paths: ['developer/**', '.github/workflows/card.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: card-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  LLVM: 23.1.7    # the glyph arena and the byte-for-byte payloads are measured with this toolchain
+  LLVM_SHA256: 18d3b71c62d87d2593e10fb8043b2c7484f3467fd2628c0055ff4629bfe48d78
+
+jobs:
+  card:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+      - run: pip install numpy==2.5.5 pillow==13.0.0
+
+      - id: llvm
+        uses: actions/cache@v6
+        with:
+          path: ~/llvm
+          key: llvm-${{ env.LLVM }}-linux-x64
+      - if: steps.llvm.outputs.cache-hit != 'true'
+        run: |
+          curl -sfL -o llvm.tar.xz "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM/LLVM-$LLVM-Linux-X64.tar.xz"
+          echo "$LLVM_SHA256  llvm.tar.xz" | sha256sum -c
+          mkdir -p ~/llvm
+          tar -xJf llvm.tar.xz -C ~/llvm --strip-components=1 --wildcards \
+            '*/bin/clang' '*/bin/clang-[0-9]*' '*/bin/lld' '*/bin/ld.lld' '*/bin/llvm-objcopy' '*/bin/llvm-nm' '*/lib/clang/*'
+          rm llvm.tar.xz
+      - run: |
+          echo ~/llvm/bin >> "$GITHUB_PATH"
+          ~/llvm/bin/clang --version | head -1; ~/llvm/bin/ld.lld --version; ~/llvm/bin/llvm-objcopy --version | head -2
+
+      - name: Build the card
+        working-directory: developer
+        run: sh cn/build-card.sh 2>&1 | tee card.log
+
+      - name: Summary
+        working-directory: developer
+        run: |
+          { echo '### Card'; echo; echo '```'; grep 'free RAM' card.log; echo; cat out/cn/card/SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          grep 'WARNING' card.log | sed 's/^ */::warning::/' || true
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nova-zh-cn-card-${{ github.sha }}
+          path: developer/out/cn/card/
+          if-no-files-found: error

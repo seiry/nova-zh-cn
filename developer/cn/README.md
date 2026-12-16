@@ -41,6 +41,7 @@
     cn/docs/                  截图（由 cn/build-host.sh 的模拟器生成）
     cn/build-host.sh          编译 PC 模拟器（带中文），用于截图和帧耗时基准
     cn/build-cn.sh            编译带中文外挂的固件（ARM）
+    cn/build-card.sh          整张卡：两个版本的 payload、卡上分发器、NOVALUTS.BIN、NOVAZH.BIN（CI 也跑它）
 
 ## 为什么中文不能像其它语言那样放进 NOVALANG.BIN
 
@@ -186,16 +187,28 @@ S9 Interface 第 1 页 open 100 → 6、read 198 → 14；最终画面与改前�
     # 固件 1.3（输出 developer/out/cn/cam13/）
     cd developer && FW=13 sh cn/build-cn.sh
 
+    # 整张卡（输出 developer/out/cn/card/，带 SHA256SUMS；release flavour）
+    cd developer && sh cn/build-card.sh
+
     # PC 模拟器 + 基准（macOS 上给出 clang 的路径：CC=/opt/homebrew/opt/llvm/bin/clang）
     cd developer && sh cn/build-host.sh
     NOVACN_LANG=6 ./out/cn/sim out/cn "%200"          # 6 = 相机语言设成中文；打印 ms/帧
     NOVACN_STATS=1 NOVACN_LANG=6 ./out/cn/sim out/cn "%200"   # 退出时打印缓存统计
     ./out/cn/sim out/cn "%20 !home"                   # 截图到 out/cn/home.ppm
 
-`FW=13` 需要先有 `out/v13/tree`（`FW=13 sh build.sh` 的产物，`tools/port13/mkv13.py` 把每个固件地址重定位到
-1.3，需要 `decrypted_v12/`、`decrypted_v13/` 和 `decrypted_v12loader/`）。`build-cn.sh` 缺树时会自己生成，
-然后把 `cn/` 拷进树里、用 `SDK=sdk13` 编译 —— 因为 `cn/src/i18n_renamed.c` 是按相对路径 `#include
-"../../src/i18n.c"` 的，必须让它看到重写后的源码。
+`FW=13` 在 `out/v13/tree` 里编译：`tools/port13/mkv13.py` 把每个固件地址重定位到 1.3 后写出这棵树，`build-cn.sh`
+缺树或源码比树新时会自己生成，然后把 `cn/` 拷进树里、用 `SDK=sdk13` 编译（`cn/src/i18n_renamed.c` 按相对路径
+`#include "../../src/i18n.c"`，必须看到重写后的源码）。
+
+重定位要问固件。有 `decrypted_v12/`、`decrypted_v13/`（`GX80_ROOT`）时，mkv13 问固件，并把每个问题和答案记进
+`tools/port13/v13_answers.tsv`；没有固件时（比如 CI）照这个文件回答，两种方式写出的树逐字节相同。文件里只有地址、
+源码里本来就有的字节和 1.3 在补丁点上的原始字节，没有固件镜像。改动如果让 mkv13 问了新问题（新的固件地址、新的
+原始字节数组），CI 会停下并提示：在本机带固件跑一次 `FW=13 sh cn/build-cn.sh`，把更新后的
+`tools/port13/v13_answers.tsv` 一起提交。
+
+GitHub Actions（`.github/workflows/card.yml`）在每个 PR 和推到 main 时跑 `cn/build-card.sh`，产物在该次运行的
+Artifacts 里（`nova-zh-cn-card-<commit>`），运行摘要里有两个版本的 arena 和各文件的 sha256。工具链钉在 LLVM 23.1.7，
+和本机 Homebrew 的版本一致，所以 CI 的 payload 和本机构建逐字节相同；换版本会让 arena 数字跟着变。
 
 `build-cn.sh` 只产出 SD 卡启动的 payload（`a:\GX80LDR.BIN`，0x800000）。0x80c000 那个链接基址只有 7.7 KB
 空闲 RAM，装不下外挂 —— 同一处限制本来也让 `NOVALANG.BIN` 在那个 flavour 里放不下什么，而相机实际从卡上启动的
