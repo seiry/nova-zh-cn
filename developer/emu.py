@@ -8,7 +8,7 @@ Navigation is by label, not by row counts: menu_test_select() (menu.c) picks the
 real keys (SET, arrows, Fn2) through the key hook, or taps through the touch hook.
 
 usage: emu.py [outdir] [--build2] [--s9] [--grain] [--g9p]   (--s9: start + the build-3 S9 menu block only)"""
-import sys, struct, os, zlib, subprocess, tempfile, ctypes
+import sys, struct, os, re, zlib, subprocess, tempfile, ctypes
 from unicorn import *
 from unicorn.arm_const import *
 HERE = os.path.dirname(os.path.abspath(__file__)); G = os.environ.get('GX80_ROOT', HERE + '/..')
@@ -300,6 +300,7 @@ def desc_word(r, k): return u32(DESC + 0x18 * r + 4 * k)
 def ours(a): return BASE <= a < END or FAR0 <= a < FAR1
 LSZ = u32(SYM['nova_look_size'])
 LO_REC, LO_FAM, LO_LUT, LO_GRAIN = (u32(SYM['nova_look_off_' + k]) for k in ('rec', 'has_fam', 'lut', 'grain'))
+if [l for l in open(__file__).read().split('\n') if 'LSZ *' in l and re.search(r'LSZ \* .*\+ \d+\)', l)]: sys.exit('emu.py: read look fields at LO_* offsets (src/feat.c nova_look_off_*), not at a number')
 HE = SYM['E']; HSZ = 128                                           # sizeof(hud_elem) in build 2 (+ solid)
 def elem(i): return dict(zip('w h x y placed seq want'.split(), (u32(HE + i * HSZ + 8), u32(HE + i * HSZ + 12), u32(HE + i * HSZ + 36), u32(HE + i * HSZ + 40), u32(HE + i * HSZ + 44), u32(HE + i * HSZ + 52), u32(HE + i * HSZ + 56)))) | {'yields': u32(HE + i * HSZ + 120)}
 DSN = 'magic state rel_req front installed owns releases release_timeouts dead_releases cancels release_ms_last release_ms_max'.split() + ['c%d' % i for i in range(7)] + ['s%d' % i for i in range(7)] + ['r%d' % i for i in range(7)] + 'vis_applies vis_owned vis_masked vis_reapplies src_w0 src_w1 src_p0 src_p1 shadow_checks shadow_last open_mismatch open_aborts gui_wait_ms_max violations v_shadow v_swap v_layer v_srcpin'.split()
@@ -937,7 +938,7 @@ if __name__ == '__main__':
     check('LUT off: the previous film comes back exactly (rows, colour; its own film LUT stays in the engine)', cfgv('look') == film and [rd(desc_word(r, 1), 42) for r in LOOK_ROWS] == rows_film and rd(FAMT, 9 * 0x13e) == fam_film and ip_hooked() == (s16(SYM['looks'] + LSZ * (film - 1) + LO_LUT) >= 0))
     # a film loaded while a V-Log-base LUT is on replaces the base: the LUT goes off
     sel('WARM'); press('MENU'); scan(0, 10); home(); go('Film Simulation'); sel('Cine 250D'); press('MENU'); scan(0, 150)
-    check('loading a film with a V-Log-base LUT on: the LUT goes off, the new film is in', cfgv('lut') == 0 and cstr(u32(SYM['looks'] + LSZ * (cfgv('look') - 1))) == 'Cine 250D' and rd(SYM['film_tab'], 2187) == PACK[8 + s16(SYM['looks'] + LSZ * (cfgv('look') - 1) + 60) * 2212 + 24:][:2187])
+    check('loading a film with a V-Log-base LUT on: the LUT goes off, the new film is in', cfgv('lut') == 0 and cstr(u32(SYM['looks'] + LSZ * (cfgv('look') - 1))) == 'Cine 250D' and rd(SYM['film_tab'], 2187) == PACK[8 + s16(SYM['looks'] + LSZ * (cfgv('look') - 1) + LO_LUT) * 2212 + 24:][:2187])
     press('MENU'); scan(0, 20); home(); go('Live LUT')
     # V-Log L: film + companion LUT, the user's LUT comes back afterwards
     sel('Tint test Cr+'); press('MENU'); scan(0, 5); user_lut = cfgv('lut')

@@ -33,6 +33,9 @@ if [ "$FW" = 13 ]; then
     if [ ! -f "$ROOT/src/i18n.c" ]; then
         echo "FW=13: no rewritten tree yet, generating it (this needs the decrypted firmware images)"
         PY=${PY:-py -3} GX80_ROOT=${GX80_ROOT:-$DEVDIR/../../gx85-prime/research} FW=13 sh $B
+    elif [ -n "$(find src sdk tools/port13 -type f -newer "$ROOT/V13_REWRITE.tsv" | head -1)" ]; then
+        echo "FW=13: src/ is newer than the rewritten tree, regenerating it"
+        GX80_ROOT=${GX80_ROOT:-$DEVDIR/../../gx85-prime/research} ${PY:-py -3} tools/port13/mkv13.py "$DEVDIR" "$ROOT" || { echo "FW=13: mkv13 refused: NO v1.3 BUILD"; exit 2; }
     fi
     rm -rf "$ROOT/cn"; cp -r "$DEVDIR/cn" "$ROOT/cn"     # so i18n_renamed.c picks up the rewritten src/i18n.c
 else

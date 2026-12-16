@@ -41,7 +41,8 @@ CF="--target=armv7a-none-eabi -mthumb -mcpu=cortex-a7 -mfloat-abi=soft -O3 -ffre
 S9=${S9:-1}; LIST="fw gfx menu pages feat looks assets lut3d native theme2 opengate cube ui can filmdb pstyle hud disp ovl lutc grain g9grain monograin expo usbcam g9menu g9_ae g9_night g9_camset g9_afscope g9_fnx g9_rating g9_folder shutsnd i18n"
 if [ "$S9" = 1 ]; then LIST="$LIST s9menu natmenu"; fi
 # emulator entry points (test flavour only): kept although nothing in NOVA calls them
-TESTSYMS="menu_test_screen menu_test_sel menu_test_select menu_test_row_y s9_test_find s9_test_find_nat s9_test_force_state s9_test_label s9_test_value s9_test_misc s9_state s9_goto menu_goto_tab hud_get_stats hud_set_sync hud_remove hud_rect_free cinelike_current_style hud_menu_frame_copies theme2_patched_words theme2_font_state hud_hidden_reason feat_sscan_text feat_webcam_text feat_film_table nova_look_size"
+TESTSYMS="menu_test_screen menu_test_sel menu_test_select menu_test_row_y s9_test_find s9_test_find_nat s9_test_force_state s9_test_label s9_test_value s9_test_misc s9_state s9_goto menu_goto_tab hud_get_stats hud_set_sync hud_remove hud_rect_free cinelike_current_style hud_menu_frame_copies theme2_patched_words theme2_font_state hud_hidden_reason feat_sscan_text feat_webcam_text feat_film_table nova_look_size nova_look_off_rec nova_look_off_has_fam nova_look_off_lut nova_look_off_grain"
+for s in $(grep -o 'nova_look_[a-z_]*' src/feat.c | sort -u); do case " $TESTSYMS " in *" $s "*) ;; *) echo "build.sh: $s (src/feat.c, read by emu.py) is missing from TESTSYMS"; exit 2;; esac; done
 xflag() { case $1 in s9menu|natmenu|pages|g9menu) echo -Os;; shutsnd) echo -Oz;; esac; }   # per-file size flags, also read by cn/build-cn.sh
 one() {   # $1 = flavour (release|test), $2 = output dir
   T=$(mktemp -d -p .); FX=""; LU=""
