@@ -138,7 +138,7 @@ static item it_mix[] = { MIX(0, cm_s0, "Reds", "Saturation of this colour band o
 static const page pg_mix = {"Colour mixer", IC_PALETTE, it_mix, N(it_mix), mixer_panel};
 static void native_changed(item *it) { (void)it; feat_apply_native(); menu_toast(feat_status(), 2200); }
 static void engine_changed(item *it) { (void)it; feat_apply_look(); }
-static void variant_changed(item *it) { (void)it; int n = feat_film_nvar(cfg.look); if (cfg.film_var > n) cfg.film_var = n; feat_apply_look(); menu_toast(feat_status(), 1400); }
+static void variant_changed(item *it) { (void)it; if (!feat_select_variant(cfg.film_var)) { menu_toast(feat_film_missing, 3000); return; } menu_toast(feat_status(), 1400); }
 static const char *inf_variant(item *it)
 {
     (void)it; static char b[40];

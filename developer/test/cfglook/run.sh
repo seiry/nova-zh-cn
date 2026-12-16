@@ -91,7 +91,7 @@ say "== C9 a film that fails to load leaves the film in use"
 card; sim "J$VIVID I ^$OLD_PACK J$NATURAL I o I"
 check "C9 Leica Natural refused" "$(last select | tail -1)" "$NATURAL -> 0"
 check "C9 the engine keeps Leica Vivid's table, no plan published" "$(last state | head -2 | sort -u | wc -l | tr -d ' ')|$(last state | head -1 | cut -d' ' -f6)" "1|1"
-check "C9 re-applied afterwards: still Leica Vivid's table (the cache kept it)" "$(last state | sed -n 3p | cut -d' ' -f5,6)" "$(last state | head -1 | cut -d' ' -f5,6)"
+check "C9 re-applied afterwards: still Leica Vivid's table (the cache kept it)" "$(last state | sed -n 3p | cut -d' ' -f6,7)" "$(last state | head -1 | cut -d' ' -f6,7)"
 
 say "== C10 a failed load keeps the variant and the LUT"
 card; sim "J$P400 F"; sed -i.bak 's/^film_var=.*/film_var=1/' "$OUT/card/NOVA.CFG"
@@ -111,7 +111,13 @@ card; sim "J$VIVID F"; sed -i.bak 's/^end$/later_key=1\
 end/' "$OUT/card/NOVA.CFG"
 sim "C A"; check "C11 a file this build wrote, plus a key of a later release: read, not rewritten" "$(last look)|$(last autosave)" "$VIVID Leica Vivid|writes 0 deferred 0"
 
+say "== C12 a film variant whose table does not load"
+card; sim "J$P400 I ^$OUT/no-pack.bin n1 I o I ^out/NOVALUTS.BIN n1 I"
+check "C12 variant 1 refused with the card's pack gone, then taken once it is back" "$(last variant | tr '\n' '|')" "1 -> 0|1 -> 1|"
+check "C12 refused: variant, table and plan unchanged" "$(last state | head -2 | sort -u | wc -l | tr -d ' ')|$(last state | head -1 | cut -d' ' -f2,6)" "1|0 1"
+check "C12 re-applied afterwards: still the canonical scan" "$(last state | sed -n 3p | cut -d' ' -f2,6,7)" "$(last state | head -1 | cut -d' ' -f2,6,7)"
+check "C12 the variant once the pack is back: another table" "$(last state | sed -n 4p | cut -d' ' -f2,6)|$(last state | sed -n 4p | cut -d' ' -f7 | grep -vc "$(last state | head -1 | cut -d' ' -f7)")" "1 1|1"
 ls "$OUT"/asan* > /dev/null 2>&1 && { bad "AddressSanitizer reports: $(ls "$OUT"/asan* | tr '\n' ' ')"; cat "$OUT"/asan* | head -30 >> "$R"; }
-[ $NPASS = 23 ] || bad "$NPASS checks passed of 23"
+[ $NPASS = 27 ] || bad "$NPASS checks passed of 27"
 [ $FAIL = 0 ] && say "ALL PASS" || say "SOME CHECKS FAILED"
 exit $FAIL

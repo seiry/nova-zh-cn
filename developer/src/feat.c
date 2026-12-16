@@ -133,7 +133,7 @@ static void fam_mixer(u32 base, void *ctx)
             for (int t = 0; t < 2; t++) { u32 a2 = base + (t ? 0xa0 : 0x80) + 2 * i + k; int v = (signed char)p_peek8(a2) + mh[b]; if (v > 127) v = 127; if (v < -128) v = -128; p_poke8(a2, (u8)v); }
         } }
 }
-static void grain_apply(void); static int film_load(int lk, int var);
+static void grain_apply(void); static int film_load(int lk, int var); static int var_applied;
 void feat_apply_look(void)
 {
     pstyle_restore_all_rows(); pstyle_restore_all_families();           /* always start from the factory data */
@@ -164,6 +164,7 @@ void feat_apply_look(void)
     if (mixer_active()) family_edit_all(5, fam_mixer, 0);
     int film_missing = 0;
     if (lutfilm) { if (cfg.film_var < 0 || cfg.film_var > LK->nvar) cfg.film_var = 0; film_missing = !film_load(cfg.look, cfg.film_var); }
+    var_applied = cfg.film_var;
     companion_lut();
     feat_apply_engine();
     grain_apply();
@@ -889,6 +890,12 @@ int feat_select_look(int lk, int loading)
     if (feat_film_is_lut(lk)) { int var = loading ? 0 : cfg.film_var; if (var < 0 || var > looks[lk - 1].nvar) var = 0; if (!film_load(lk, var)) return 0; }
     if (loading) feat_film_loading();
     cfg.look = lk; feat_apply_look(); return 1;
+}
+int feat_select_variant(int var)
+{
+    int n = feat_film_nvar(cfg.look); var = var < 0 ? 0 : var > n ? n : var;
+    if (feat_film_is_lut(cfg.look) && !film_load(cfg.look, var)) { cfg.film_var = var_applied; return 0; }
+    cfg.film_var = var; feat_apply_look(); return 1;
 }
 /* V-Log L films load their companion LUT automatically (built-in tables, vlogluts.h): "V-Log L" -> V-Gamut,
  * "V-Log L (709 colour)" -> black lift; look files from the card whose name starts with "VLogL" -> lift (V-Gamut if the

@@ -60,6 +60,7 @@ void feat_apply_video(void); void feat_apply_assist(void);
 void feat_apply_engine(void);
 /* build 2 */
 extern const char feat_film_missing[]; int feat_film_available(int lk);
+int feat_select_variant(int var);   /* 0 = its table did not load: the variant in use stays */
 int feat_select_look(int lk, int loading);   /* loading: as the shelf loads a film; 0 = its table did not load and everything is as before */
 int  feat_film_is_lut(int lk); int feat_film_nvar(int lk); const char *feat_film_var_name(int lk, int var);
 int  feat_film_lut_index(int lk, int var); int feat_film_table(int lk, int var, u8 *dst); int feat_film_curve_y(const u8 *tab, int s, int x14);
