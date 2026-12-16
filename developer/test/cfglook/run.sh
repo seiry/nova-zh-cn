@@ -14,7 +14,7 @@ check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: got '$2', want '$3'"; 
 
 [ -f out/NOVALUTS.BIN ] && [ -f "$OLD_PACK" ] || { bad "out/NOVALUTS.BIN or $OLD_PACK missing: run test/leica/run.sh first"; exit 1; }
 sed 's/__asm volatile("dmb ish" ::: "memory");//' src/feat.c > "$OUT/feat.c"
-"$CC" -O1 -g -w -fsanitize=address -fno-omit-frame-pointer -DCUBE_HOST -DCN_HOST -DCN_HOST_ARENA=46080 -Icn/src -Isrc -o "$OUT/sim" \
+"$CC" -O1 -g -w -fsanitize=address -fno-omit-frame-pointer -DCUBE_HOST -DCN_HOST -DCN_HOST_ARENA=45568 -Icn/src -Isrc -o "$OUT/sim" \
     host/sim.c host/nm_mock.c src/gfx.c src/menu.c src/pages.c "$OUT/feat.c" src/looks.c src/assets.c src/lut3d.c \
     src/cube.c src/opengate.c src/ui.c src/can.c src/filmdb.c src/lutc.c src/g9menu.c src/s9menu.c \
     cn/host/stubs.c cn/src/cn.c cn/src/cn_hooks.c cn/src/i18n_renamed.c cn/host/pfile.c || { bad "simulator build failed"; exit 1; }
@@ -37,7 +37,7 @@ open(sys.argv[1], 'wb').write(b'GXL1' + name + rec + b'\0\0')" "$OUT/card/LOOK$(
 RUNS=0
 sim() {   # $1 key script; run in this shell: a crash or a sanitizer report fails the suite
     RUNS=$((RUNS + 1)); rc=0
-    env SIM_CARD="$OUT/card" ASAN_OPTIONS=detect_leaks=0:log_path="$OUT/asan" "$OUT/sim" "$OUT/x" "$1" > "$OUT/run$RUNS.txt" 2>&1 || rc=$?
+    env SIM_CARD="$OUT/card" SIM_PACK="${PACK:-out/NOVALUTS.BIN}" ASAN_OPTIONS=detect_leaks=0:log_path="$OUT/asan" "$OUT/sim" "$OUT/x" "$1" > "$OUT/run$RUNS.txt" 2>&1 || rc=$?
     [ $rc = 0 ] || bad "simulator run $RUNS ($1) exited $rc"
 }
 last() { sed -n "s/^$1 //p" "$OUT/run$RUNS.txt"; }   # the last run's lines of one kind
@@ -112,12 +112,21 @@ end/' "$OUT/card/NOVA.CFG"
 sim "C A"; check "C11 a file this build wrote, plus a key of a later release: read, not rewritten" "$(last look)|$(last autosave)" "$VIVID Leica Vivid|writes 0 deferred 0"
 
 say "== C12 a film variant whose table does not load"
-card; sim "J$P400 I ^$OUT/no-pack.bin n1 I o I ^out/NOVALUTS.BIN n1 I"
-check "C12 variant 1 refused with the card's pack gone, then taken once it is back" "$(last variant | tr '\n' '|')" "1 -> 0|1 -> 1|"
-check "C12 refused: variant, table and plan unchanged" "$(last state | head -2 | sort -u | wc -l | tr -d ' ')|$(last state | head -1 | cut -d' ' -f2,6)" "1|0 1"
-check "C12 re-applied afterwards: still the canonical scan" "$(last state | sed -n 3p | cut -d' ' -f2,6,7)" "$(last state | head -1 | cut -d' ' -f2,6,7)"
-check "C12 the variant once the pack is back: another table" "$(last state | sed -n 4p | cut -d' ' -f2,6)|$(last state | sed -n 4p | cut -d' ' -f7 | grep -vc "$(last state | head -1 | cut -d' ' -f7)")" "1 1|1"
+card; sim "J$P400 n1 I ^$OUT/no-pack.bin n2 I o I ^out/NOVALUTS.BIN n2 I"
+check "C12 variant 2 refused with the card's pack gone, then taken once it is back" "$(last variant | tr '\n' '|')" "1 -> 1|2 -> 0|2 -> 1|"
+check "C12 refused: variant 1, its table and the plan unchanged" "$(last state | head -2 | sort -u | wc -l | tr -d ' ')|$(last state | head -1 | cut -d' ' -f2,6)" "1|1 1"
+check "C12 re-applied afterwards: still variant 1's table" "$(last state | sed -n 3p | cut -d' ' -f2,6,7)" "$(last state | head -1 | cut -d' ' -f2,6,7)"
+check "C12 the variant once the pack is back: another table" "$(last state | sed -n 4p | cut -d' ' -f2,6)|$(last state | sed -n 4p | cut -d' ' -f7 | grep -vc "$(last state | head -1 | cut -d' ' -f7)")" "2 1|1"
+
+say "== C13 a pack that lacks one variant's scan"
+"$PY" -c "
+import struct, sys
+d = open('out/NOVALUTS.BIN', 'rb').read(); n, rs = struct.unpack('<HH', d[4:8]); k = 50
+open(sys.argv[1], 'wb').write(d[:4] + struct.pack('<HH', k, rs) + d[8:8 + k * rs])" "$OUT/short.bin"
+card; PACK=$OUT/short.bin; sim "J$P400 n1 I n2 I"; PACK=
+check "C13 Portrait 400 variant 1 (record 49) taken, variant 2 (record 51) refused" "$(last variant | tr '\n' '|')" "1 -> 1|2 -> 0|"
+check "C13 refused: variant 1 and its table stay, not the canonical scan" "$(last state | sort -u | wc -l | tr -d ' ')|$(last state | head -1 | cut -d' ' -f2)" "1|1"
 ls "$OUT"/asan* > /dev/null 2>&1 && { bad "AddressSanitizer reports: $(ls "$OUT"/asan* | tr '\n' ' ')"; cat "$OUT"/asan* | head -30 >> "$R"; }
-[ $NPASS = 27 ] || bad "$NPASS checks passed of 27"
+[ $NPASS = 29 ] || bad "$NPASS checks passed of 29"
 [ $FAIL = 0 ] && say "ALL PASS" || say "SOME CHECKS FAILED"
 exit $FAIL

@@ -8,7 +8,7 @@
  * S9 menu (pass eveS9UI): E1/E0 option on/off, V1/V0 guide line, i / e Italian / English camera language, Zt,s,r,f jump
  * (tab, sub-tab, row, focus 0 tabs 1 sub-tabs 2 list), Y<key> add a My Menu key, N end the firmware screen of a hand-over,
  * r1/r0 recording, G<item>,<page>,<state> force a native row state, W write NOVA.CFG (printed).
- * Looks: J<n> select look n as the shelf does, C print the look, F write NOVA.CFG now, ^<path> the pack file, o start-up apply, n<v> film variant v,
+ * Looks: J<n> select look n as the shelf does, C print the look, F write NOVA.CFG now, ^<path> the pack file (SIM_PACK=<path>: from start-up), o start-up apply, n<v> film variant v,
  * I print variant, LUT, the engine's table hash and plan serial, A run autosave for 5.6 s (writes, deferred); SIM_CARD=<dir> holds a:\.
  * Build: cc -O2 -w -DCUBE_HOST -o host/sim host/sim.c host/nm_mock.c src/s9menu.c src/gfx.c src/menu.c src/pages.c src/feat.c
  *        src/looks.c src/assets.c src/lut3d.c src/cube.c src/opengate.c src/ui.c src/can.c src/filmdb.c */
@@ -170,6 +170,7 @@ int main(int argc, char **argv)
     FILE *pf = fopen("../decrypted_v12/program.plaintext.bin", "rb"); if (!pf) pf = fopen("../../decrypted_v12/program.plaintext.bin", "rb");
     if (pf) { fseek(pf, 0, SEEK_END); proglen = ftell(pf); rewind(pf); prog = malloc(proglen); if (fread(prog, 1, proglen, pf) != (size_t)proglen) return 1; fclose(pf); }
     fwmem[0x428] = 0x02; fwmem[0x429] = 0x01;
+    if (getenv("SIM_PACK")) pack_path = getenv("SIM_PACK");
     g_init(bb); feat_init(); pages_init(); can_lease(1); menu_open();
     const char *dir = argc > 1 ? argv[1] : "."; char *sc = argc > 2 ? argv[2] : "!main";
     for (char *t = strtok(sc, " "); t; t = strtok(0, " ")) {
@@ -195,7 +196,7 @@ int main(int argc, char **argv)
         if (t[0] == 'J') { int n = atoi(t + 1); printf("select %d -> %d\n", n, feat_select_look(n, 1)); continue; }
         if (t[0] == 'C') { printf("look %d %s%s\n", cfg.look, cfg.look ? look_get(cfg.look)->name : "-", cfg.look > n_looks ? " (card)" : ""); continue; }
         if (t[0] == '^') { pack_path = t + 1; continue; }
-        if (t[0] == 'n' && t[1]) { int v = atoi(t + 1); printf("variant %d -> %d\n", v, feat_select_variant(v)); continue; }
+        if (t[0] == 'n' && t[1]) { cfg.film_var = atoi(t + 1); printf("variant %d -> %d\n", cfg.film_var, feat_select_variant(cfg.film_var)); continue; }
         if (t[0] == 'o' && !t[1]) { extern void feat_boot_apply(void); feat_boot_apply(); continue; }
         if (t[0] == 'I') { extern int feat_hw_table(u8 *); extern volatile u32 cfg_stats[6]; static u8 hw[2187]; int on = feat_hw_table(hw); u32 h = 2166136261u; for (int i = 0; i < 2187; i++) h = (h ^ hw[i]) * 16777619u;
             extern u32 feat_plan_serial(void); printf("state var %d lut %d hw %d %08x plan %08x\n", cfg.film_var, cfg.lut, on, on ? h : 0, feat_plan_serial()); continue; }

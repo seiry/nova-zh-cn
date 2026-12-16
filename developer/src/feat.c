@@ -894,7 +894,8 @@ int feat_select_look(int lk, int loading)
 int feat_select_variant(int var)
 {
     int n = feat_film_nvar(cfg.look); var = var < 0 ? 0 : var > n ? n : var;
-    if (feat_film_is_lut(cfg.look) && !film_load(cfg.look, var)) { cfg.film_var = var_applied; return 0; }
+    int lut = feat_film_is_lut(cfg.look), alone = lut && var && feat_film_lut_index(cfg.look, var) == feat_film_lut_index(cfg.look, 0);
+    if (alone || (lut && !film_load(cfg.look, var))) { cfg.film_var = var_applied; return 0; }   /* alone: the pack lacks this scan */
     cfg.film_var = var; feat_apply_look(); return 1;
 }
 /* V-Log L films load their companion LUT automatically (built-in tables, vlogluts.h): "V-Log L" -> V-Gamut,
