@@ -50,7 +50,7 @@ static void rec_blend(const u8 *a, const u8 *b, int pct, u8 *out)      /* out = 
     }
 }
 /* looks from the card: a:\LOOK01.GXL .. LOOK12.GXL made with tools/mklook.py ('GXL1', name[16], record[42], s16 saturation %) */
-int n_user_looks; static look user_looks[MAX_USER_LOOKS]; static char user_names[MAX_USER_LOOKS][17]; static short user_sat[MAX_USER_LOOKS];
+int n_user_looks; static look user_looks[MAX_USER_LOOKS]; static unsigned char user_recs[MAX_USER_LOOKS][42]; static char user_names[MAX_USER_LOOKS][17]; static short user_sat[MAX_USER_LOOKS];
 const look *look_get(int i) { return i <= n_looks ? &looks[i - 1] : &user_looks[i - 1 - n_looks]; }
 int look_count(void) { return n_looks + n_user_looks; }
 static void user_looks_scan(void)
@@ -61,7 +61,7 @@ static void user_looks_scan(void)
         if (p_file_read(path, b, 64) != 64 || b[0] != 'G' || b[1] != 'X' || b[2] != 'L' || b[3] != '1') continue;
         look *L = &user_looks[n_user_looks]; char *nm = user_names[n_user_looks];
         for (int k = 0; k < 16; k++) nm[k] = (char)b[4 + k]; nm[16] = 0; if (!nm[0]) { nm[0] = 'L'; nm[1] = 'o'; nm[2] = 'o'; nm[3] = 'k'; nm[4] = 0; }
-        L->name = nm; L->desc = "Look file from the card"; for (int k = 0; k < 42; k++) L->rec[k] = b[20 + k];
+        L->name = nm; L->desc = "Look file from the card"; for (int k = 0; k < 42; k++) user_recs[n_user_looks][k] = b[20 + k]; L->rec = user_recs[n_user_looks];
         L->has_fam = 0; L->family_src = -1; L->group = 255; L->mono = 0; user_sat[n_user_looks] = (short)(b[62] | b[63] << 8); n_user_looks++;
     }
 }

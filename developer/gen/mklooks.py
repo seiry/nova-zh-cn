@@ -104,7 +104,7 @@ H=r"""#pragma once
  * record's 20-byte name, NUL-trimmed. Lumix styles: lut = -1 (tone record + colour family, as before). */
 typedef struct {
     const char *name, *desc;
-    unsigned char rec[42];               /* tone record installed on every style row (rec_standard for LUT films; G9 record for L.Monochrome D) */
+    const unsigned char *rec;            /* 42-byte tone record installed on every style row (rec_standard for LUT films; G9 record for L.Monochrome D) */
     const unsigned char *fam;            /* 144-byte colour-family data (as today's fam[]), or 0 when has_fam == 0  (shared static arrays: saves memory) */
     unsigned char has_fam; signed char family_src; unsigned char group, mono;
     short lut;                           /* pack record index in NOVALUTS.BIN of the film's LUT, -1 = tone-record look (Lumix styles) */
@@ -129,16 +129,21 @@ if __name__=='__main__':
     for d in L:
         if d['fam'] is not None and d['fam'] not in fams: fams.append(d['fam'])
     for i,f in enumerate(fams): out.append('static const unsigned char fam_%d[144]={%s};'%(i,','.join(map(str,f))))
+    recs=[bytes(STD_REC)]
+    for d in L:
+        if bytes(d['rec']) not in recs: recs.append(bytes(d['rec']))
+    out.append('const unsigned char rec_standard[42]={%s};'%','.join(map(str,recs[0])))
+    for i,r in enumerate(recs[1:],1): out.append('static const unsigned char rec_%d[42]={%s};'%(i,','.join(map(str,r))))
+    recname=lambda r: 'rec_standard' if recs.index(bytes(r))==0 else 'rec_%d'%recs.index(bytes(r))
     out.append('const look looks[]={')
     for d in L:
         var=(d['var']+[-1]*4)[:4]
-        out.append(' {%s,%s,{%s},%s,%d,%d,%d,%d,%d,%d,%d,{%s},%s},'%(cs(d['name']),cs(d['desc']),','.join(map(str,d['rec'])),
+        out.append(' {%s,%s,%s,%s,%d,%d,%d,%d,%d,%d,%d,{%s},%s},'%(cs(d['name']),cs(d['desc']),recname(d['rec']),
                    'fam_%d'%fams.index(d['fam']) if d['fam'] is not None else '0',d['has_fam'],d['family_src'],d['group'],d['mono'],
                    d['lut'],d['grain'],len(d['var']),','.join(map(str,var)),cs(d['lutname'])))
     out.append('};'); out.append('const int n_looks=%d;'%len(L))
-    out.append('const unsigned char rec_standard[42]={%s};'%','.join(str(b) for b in STD_REC))
     out.append('const char *const look_groups[]={%s};'%','.join('"%s"'%g for g in LOOK_GROUPS))
     open(os.path.join(HERE,'..','src','looks.c'),'w').write('\n'.join(out)+'\n')
     open(os.path.join(HERE,'..','src','looks.h'),'w').write(H%(len(LOOK_GROUPS),len(plan)))
     import collections
-    print(len(L),'looks;',dict(collections.Counter(d['shelf'] for d in L)),'; LUT films',sum(d['lut']>=0 for d in L),'; shared fam arrays',len(fams))
+    print(len(L),'looks;',len(recs),'tone records;',dict(collections.Counter(d['shelf'] for d in L)),'; LUT films',sum(d['lut']>=0 for d in L),'; shared fam arrays',len(fams))

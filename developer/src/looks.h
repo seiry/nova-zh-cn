@@ -4,7 +4,7 @@
  * record's 20-byte name, NUL-trimmed. Lumix styles: lut = -1 (tone record + colour family, as before). */
 typedef struct {
     const char *name, *desc;
-    unsigned char rec[42];               /* tone record installed on every style row (rec_standard for LUT films; G9 record for L.Monochrome D) */
+    const unsigned char *rec;            /* 42-byte tone record installed on every style row (rec_standard for LUT films; G9 record for L.Monochrome D) */
     const unsigned char *fam;            /* 144-byte colour-family data (as today's fam[]), or 0 when has_fam == 0  (shared static arrays: saves memory) */
     unsigned char has_fam; signed char family_src; unsigned char group, mono;
     short lut;                           /* pack record index in NOVALUTS.BIN of the film's LUT, -1 = tone-record look (Lumix styles) */

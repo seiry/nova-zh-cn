@@ -17,8 +17,9 @@ def records(d):
     n = struct.unpack_from('<H', d, 4)[0]
     return [(d[8 + i * RS:8 + i * RS + 20].rstrip(b'\0').decode(), np.frombuffer(d[8 + i * RS + 24:8 + i * RS + 24 + 2187], np.uint8).reshape(9, 9, 9, 3)) for i in range(n)]
 def rows(path, start):
-    s = open(path).read()
-    return [l for l in s[s.index(start):].split('\n')[1:] if l.startswith(' {"')]
+    s = open(path).read(); recs = dict(re.findall(r'unsigned char (rec_\w+)\[42\]=(\{[0-9,]+\});', s))
+    expand = lambda l: re.sub(r'^( \{"[^"]*","[^"]*",)(rec_\w+),', lambda m: m.group(1) + recs[m.group(2)] + ',', l)
+    return [expand(l) for l in s[s.index(start):].split('\n')[1:] if l.startswith(' {"')]
 
 new, base = open(sys.argv[1], 'rb').read(), open(sys.argv[2], 'rb').read()
 nb = struct.unpack_from('<H', base, 4)[0]; rec = records(new)
