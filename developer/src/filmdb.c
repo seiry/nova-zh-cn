@@ -98,7 +98,7 @@ const filmspec filmdb[] = {
  {"V-Log L","LUMIX","V-Log L","V-Log L curve + V-Gamut LUT. Expose at -1 2/3 EV","V-LOG","Formula",400,5,1,1,3,3,0,2,0,{{0,26},{0,26},{6,160},{0,238},{0,238}},"LUMIX","V-LOG L","VL","V-GAMUT  -1 2/3 EV"},
  {"V-Log L (709 colour)","LUMIX","V-Log L 709","V-Log L + lift LUT, 709 colour. -1 2/3 EV","V-LOG","Formula",400,5,1,1,3,3,0,2,0,{{0,26},{0,26},{6,160},{0,238},{0,238}},"LUMIX","V-LOG L","VL","709  -1 2/3 EV"},
  {"Leica Vivid","LEICA","Vivid","Bold colour and contrast, after Leica samples","DIGITAL","LUT",100,1,2,3,5,3,0,0,0,{{0,236},{3,150},{3,150},{0,238},{0,22}},"LEICA","VIVID","VIV","LEICA LOOK"},
- {"Leica Natural","LEICA","Natural","Soft colour, lifted blacks, after Leica samples","DIGITAL","LUT",100,1,2,4,2,2,0,0,0,{{0,236},{3,150},{3,150},{0,238},{0,22}},"LEICA","NATURAL","NAT","LEICA LOOK"},
+ {"Leica Natural","LEICA","Natural","Soft colour, lifted blacks, after Leica samples","DIGITAL","LUT",100,1,2,3,2,2,0,0,0,{{0,236},{3,150},{3,150},{0,238},{0,22}},"LEICA","NATURAL","NAT","LEICA LOOK"},
  {"Leica Monochrome","LEICA","Monochrome","Smooth mono, open shadows, after Leica samples","DIGITAL","LUT",100,3,2,3,0,0,0,0,0,{{0,22},{3,150},{3,150},{0,238},{0,238}},"LEICA","MONOCHROME","MON","LEICA LOOK"},
  {"Leica Mono HC","LEICA","Monochrome HC","Hard mono, deep blacks, after Leica samples","DIGITAL","LUT",100,3,2,4,0,0,0,0,0,{{0,22},{3,150},{3,150},{0,238},{0,238}},"LEICA","MONOCHROME","HC","LEICA LOOK"},
 };

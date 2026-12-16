@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check.py NEW_PACK BASE_PACK BASE_LOOKS_C BASE_FILMDB_C: L1..L5 of test/leica/README.md, one PASS/FAIL line each."""
+"""check.py NEW_PACK BASE_PACK BASE_LOOKS_C BASE_FILMDB_C: L1..L5 and the records half of L6 of test/leica/README.md, one PASS/FAIL line each."""
 import hashlib, os, re, struct, sys
 import numpy as np
 
@@ -26,6 +26,9 @@ nb = struct.unpack_from('<H', base, 4)[0]; rec = records(new)
 names = [lk[1] for lk in leica.LOOKS]
 say(hashlib.sha256(base).hexdigest() == BASE_SHA and new[8:len(base)] == base[8:] and [r[0] for r in rec[nb:]] == names,
     'L1 records 0..%d byte-identical to NOVA 1.0.0, then %s' % (nb - 1, ', '.join(r[0] for r in rec[nb:])))
+pin = [l.split(None, 1) for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'records.sha256')).read().splitlines() if l.strip()]
+got = [[hashlib.sha256(new[8 + i * RS:8 + (i + 1) * RS]).hexdigest(), rec[i][0]] for i in range(nb, len(rec))]
+say(got == pin, 'L6 records %d..%d byte-identical to test/leica/records.sha256%s' % (nb, len(rec) - 1, '' if got == pin else ': got ' + '; '.join(h[:12] + ' ' + n for h, n in got)))
 
 LOOKS, FILMS = 'const look looks[]={', 'const filmspec filmdb[] = {'
 lk_new, lk_base = rows(os.path.join(DEV, 'src', 'looks.c'), LOOKS), rows(sys.argv[3], LOOKS)

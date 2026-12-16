@@ -160,9 +160,10 @@ def photo_samples():
 PHOTO_W=1.0
 NEUTRAL=32
 def fit_record(src):
-    t=np.asarray(C.fit_table(source_fn(src),extra=photo_samples(),extra_w=PHOTO_W),np.uint8).reshape(9,9,9,3)
-    if src.startswith('leica:'):
-        import leica
+    leica_src=src.startswith('leica:')
+    if leica_src: import leica
+    t=np.asarray(C.fit_table(source_fn(src),extra=leica.weights() if leica_src else photo_samples(),extra_w=PHOTO_W),np.uint8).reshape(9,9,9,3)
+    if leica_src:
         if leica.load()['looks'][src[6:]]['kind']=='mono': t[...,1:]=NEUTRAL   # out-of-gamut nodes would tint saturated input
     return t
 def build(point=False):

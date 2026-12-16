@@ -22,10 +22,14 @@ fi
 [ -d "$ROOT/tmp/nightFEAT/clones/Film-Luts" ] || git clone -q --depth 1 https://github.com/YahiaAngelo/Film-Luts "$ROOT/tmp/nightFEAT/clones/Film-Luts"
 git -C "$ROOT" archive "$BASE" developer | tar -x -C "$OUT/base"
 
-say "== L1..L5 the pack, the look tables and the camera tables"
-"$PY" gen/mkluts.py --append-to "$BASE_PACK" | tee -a "$R"
-"$PY" test/leica/check.py out/NOVALUTS.BIN "$BASE_PACK" "$OUT/base/developer/src/looks.c" "$OUT/base/developer/src/filmdb.c" | tee -a "$R" > "$OUT/check.txt"
+say "== L1..L6 the pack, the look tables and the camera tables"
+if "$PY" gen/mkluts.py --append-to "$BASE_PACK" --out "$OUT/NOVALUTS.BIN" > "$OUT/append.txt" 2>&1; then
+    cat "$OUT/append.txt" >> "$R"; cp "$OUT/NOVALUTS.BIN" out/NOVALUTS.BIN
+else cat "$OUT/append.txt" >> "$R"; bad "gen/mkluts.py --append-to failed"; say "SOME CHECKS FAILED"; exit 1; fi
+"$PY" test/leica/check.py "$OUT/NOVALUTS.BIN" "$BASE_PACK" "$OUT/base/developer/src/looks.c" "$OUT/base/developer/src/filmdb.c" > "$OUT/check.txt" 2>&1 || bad "test/leica/check.py exited with an error"
+cat "$OUT/check.txt" >> "$R"; cat "$OUT/check.txt"
 grep -q "^FAIL" "$OUT/check.txt" && FAIL=1
+n=$(grep -c "^PASS L[1-6] " "$OUT/check.txt" || true); [ "$n" = 10 ] || bad "check.py reported $n passing checks of 10"
 
 say "== L6 the fit is reproducible"
 cp gen/leica_looks.json "$OUT/leica_looks.json"
@@ -41,9 +45,12 @@ build() {   # $1 tree (developer/), $2 output, $3 glyph arena
         src/cube.c src/opengate.c src/ui.c src/can.c src/filmdb.c src/lutc.c src/g9menu.c src/s9menu.c \
         cn/host/stubs.c cn/src/cn.c cn/src/cn_hooks.c cn/src/i18n_renamed.c "$DEV/cn/host/pfile.c")
 }
+BASE_ARENA=45568; NEW_ARENA=47104; STRESS_ARENA=45056   # v1.3 release glyph arenas (cn/build-cn.sh prints them)
 build "$OUT/base/developer" "$OUT/bin/base" 46080
 build "$DEV" "$OUT/bin/new" 46080
-build "$DEV" "$OUT/bin/new_45056" 45056
+build "$OUT/base/developer" "$OUT/bin/base_rel" $BASE_ARENA
+build "$DEV" "$OUT/bin/new_rel" $NEW_ARENA
+build "$DEV" "$OUT/bin/new_stress" $STRESS_ARENA
 
 say "== L7 the shelves show the new films"
 shelf() {   # $1 binary, $2 shelf (0 = COLOUR), $3 shot dir -> distinct film names on that shelf
@@ -68,10 +75,16 @@ sc="T0 b30 D b30 D b30"; i=0; while [ $i -lt 23 ]; do sc="$sc R b20"; i=$((i + 1
 env NOVAZH=out/NOVAZH.BIN NOVACN_LANG=6 "$OUT/bin/new" "$OUT/shots" "$sc !mono K100 b10 !mono_details B b20 R b20 !monohc K100 b10 !monohc_details" > /dev/null 2>&1 || true
 
 say "== L8 the Chinese S9 pages stay off the glyph-cache cliff"
-flips() { env NOVAZH=out/NOVAZH.BIN NOVACN_STATS=1 NOVACN_LANG=6 "$1" "$OUT/x" "H E1 O Z4,5,0,2 b30 Z4,5,8,2 b30 Z4,5,0,2 b30 Z4,5,8,2 %200" 2>&1 >/dev/null | sed -n 's/.*card reads \([0-9]*\).*/\1/p'; }
-a=$(flips "$OUT/bin/new"); c=$(flips "$OUT/bin/new_45056")
-if [ -n "$a" ] && [ -n "$c" ] && [ $((c * 2)) -le $((a * 3)) ]; then ok "four S9 flips: $a glyph reads at 46080 B, $c at 45056 B"
-else bad "four S9 flips: $a glyph reads at 46080 B, $c at 45056 B"; fi
+[ -f out/NOVAZH.BIN ] || bad "out/NOVAZH.BIN missing: run cn/tools/mkzh.py first"
+flips() {   # $1 binary -> card reads over four S9 page flips, or nothing when Chinese did not load cleanly
+    rc=0; env NOVAZH=out/NOVAZH.BIN NOVACN_STATS=1 NOVACN_LANG=6 "$1" "$OUT/x" "H E1 O Z4,5,0,2 b30 Z4,5,8,2 b30 Z4,5,0,2 b30 Z4,5,8,2 %200" 2>"$OUT/flips.err" >/dev/null || rc=$?
+    [ $rc = 0 ] && grep -q "loads 1 fail 0 " "$OUT/flips.err" && sed -n 's/.*card reads \([0-9]*\).*/\1/p' "$OUT/flips.err"
+}
+a=$(flips "$OUT/bin/base_rel" || true); c=$(flips "$OUT/bin/new_rel" || true); d=$(flips "$OUT/bin/new_stress" || true)
+if [ -n "$a" ] && [ -n "$c" ] && [ "$a" -gt 0 ] && [ "$c" -gt 0 ] && [ "$c" -le "$a" ]; then ok "release vs release: $a glyph reads ($BASE, $BASE_ARENA B), $c ($NEW_ARENA B)"
+else bad "release vs release: '$a' glyph reads ($BASE, $BASE_ARENA B), '$c' ($NEW_ARENA B): Chinese must load and the new release must not read more"; fi
+if [ -n "$d" ] && [ -n "$c" ] && [ "$d" -gt 0 ] && [ $((d * 2)) -le $((c * 3)) ]; then ok "L8b margin: $d glyph reads at $STRESS_ARENA B, at most 1.5x the $c at $NEW_ARENA B"
+else bad "L8b margin: '$d' glyph reads at $STRESS_ARENA B against '$c' at $NEW_ARENA B"; fi
 
 [ $FAIL = 0 ] && say "ALL PASS" || say "SOME CHECKS FAILED"
 exit $FAIL

@@ -86,14 +86,23 @@ def fit_colour(S, T, train):
     return dict(kind='colour', curve=curve.tolist(), gain0=float(w[0]), gain_l=w[1:].tolist())
 
 def fit_mono(S, T, train):
+    """the channel mix is chosen inside the training half (alternate 40 px rows fit and judge), the held-out half stays
+    for the reported errors"""
     s, t = to_lin(S.reshape(-1, 3)), oklab(T.reshape(-1, 3))[:, 0]; best = None
+    rows = ((np.mgrid[0:S.shape[0], 0:S.shape[1]][0] // 40) % 2 == 0).ravel(); fit, judge = train & rows, train & ~rows
     for wr in np.arange(0.15, 0.4625, 0.025):
         for wb in np.arange(-0.15, 0.1625, 0.025):
             mix = np.array([wr, 1 - wr - wb, wb]); L = np.cbrt(np.clip(s @ mix, 0, 1))
-            curve = ridge(hat(L[train], KNOTS_L), t[train], 1e-3, KNOTS_L)
-            e = np.abs(pl(L[~train], KNOTS_L, curve) - t[~train]).mean()
-            if best is None or e < best[0]: best = (e, mix, curve)
-    return dict(kind='mono', mix=[round(float(v), 4) for v in best[1]], curve=best[2].tolist())
+            curve = ridge(hat(L[fit], KNOTS_L), t[fit], 1e-3, KNOTS_L)
+            e = np.abs(pl(L[judge], KNOTS_L, curve) - t[judge]).mean()
+            if best is None or e < best[0]: best = (e, mix)
+    mix = best[1]; L = np.cbrt(np.clip(s @ mix, 0, 1))
+    return dict(kind='mono', mix=[round(float(v), 4) for v in mix], curve=ridge(hat(L[train], KNOTS_L), t[train], 1e-3, KNOTS_L).tolist())
+
+def weights(n=15000):
+    """pixels the pack fit weights the Leica tables with: the training half of the sha-pinned Standard sample"""
+    S = sample('standard'); px = S.reshape(-1, 3)[split(S.shape)]
+    return px[np.random.default_rng(0).choice(len(px), min(n, len(px)), replace=False)]
 
 def errors(p, S, T, mask):
     """mean and 95th percentile OKLab distance x100 over the masked pixels: the look, and Standard left as it is (for a

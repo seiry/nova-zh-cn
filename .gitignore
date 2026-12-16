@@ -43,6 +43,7 @@ installer/data/nova/*.zip
 installer/data/nova/*.sha256
 *.zip
 *.sha256
+!developer/test/leica/records.sha256
 
 # the native apps (.NET)
 app/bin/

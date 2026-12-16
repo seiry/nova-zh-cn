@@ -92,7 +92,7 @@ def all_looks():
                         mono=1 if lk.get('mono') else 0,lut=-1,grain=0,var=[],lutname='',shelf='LUMIX',key=None,source=lk.get('source','')))
     for name,shelf,rname in LL.LEICA:
         out.append(dict(name=name,desc='',rec=STD_REC,fam=None,has_fam=0,family_src=0,group=LOOK_GROUPS.index(SHELF_GROUP[shelf]),
-                        mono=1 if shelf=='B&W' else 0,lut=by_name[rname],grain=0,var=[],lutname=rname,shelf=shelf,key=None,source='pack:'+rname))
+                        mono=1 if shelf=='B&W' else 0,lut=by_name[rname],grain=0,var=[],lutname=rname,shelf=shelf,key=None,source=plan[by_name[rname]][2]))
     for d in out:
         d['desc']=d['desc'].replace('"',"'")
         assert len(d['name'])<=20 and len(d['desc'])<=70 and len(d['rec'])==42, d['name']
