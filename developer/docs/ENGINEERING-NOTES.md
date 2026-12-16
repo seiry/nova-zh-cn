@@ -416,7 +416,7 @@ then `host/sim out/sim "<keys>"` (U D L R S B H X P, `!name` saves a screenshot)
 |---|---|
 | `GX80LDR.BIN` | SD monitor (unchanged, proven); started by the in-flash loader |
 | `NOVA.BIN` | NOVA, loaded on request by `live/nova.py load` |
-| `NOVALUTS.BIN` | Live LUT pack + film LUTs (build 2: 326 × 9³ tables; films refer to records by index and name — use the build-2 file) |
+| `NOVALUTS.BIN` | Live LUT pack + film LUTs (build 2: 326 × 9³ tables; 330 with the Leica looks, appended as records 326..329; films refer to records by index and name — use the newest file) |
 | `LUTS\*.CUB` | standard `.cube` 3D LUTs (8.3 names only: the firmware's directory API does not list long names), converted on the camera |
 | `LUT01.GX3` .. `LUT16.GX3` | single 9³ tables from `tools/cube2gx3.py` |
 | `LOOK01.GXL` .. `LOOK12.GXL` | looks from `tools/mklook.py` (name starting `VLogL`: loads the V-Log lift LUT with it) |

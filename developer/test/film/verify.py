@@ -90,7 +90,7 @@ def main():
         r = dict(name=name, shelf=l['shelf'], kind='Recipe' if src.startswith('recipe:') else 'T3M' if src.startswith('dtstyle:') else 'LUT', lut=l['lut'], lutname=l['lutname'],
                  ab_mean=d_ab.mean(), ab_p95=np.percentile(d_ab, 95), br_mean=d_br.mean(), br_p95=np.percentile(d_br, 95),
                  br_img1=d_br[:n1].mean(), br_img2=d_br[n1:].mean(), ar_mean=d_ar.mean(), ar_p95=np.percentile(d_ar, 95), ar_img2=d_ar[n1:].mean(), ab_held=d_ab[held].mean(), ab_held95=np.percentile(d_ab[held], 95))
-        if before is not None:
+        if before is not None and l['lut'] < len(before) and before[l['lut']][0] == l['lutname']:
             d0 = de(a, np.clip(C.apply_table_rgb(before[l['lut']][2], px), 0, 255))
             r.update(bf_mean=d0.mean(), bf_p95=np.percentile(d0, 95), bf_held=d0[held].mean(), bf_held95=np.percentile(d0[held], 95))
         if not QUICK:
@@ -161,12 +161,13 @@ def report(rows, looks):
     worst = sorted(rows, key=lambda r: -r['ab_p95'])[:6]
     L.append('  worst (a)-(b): ' + ', '.join('%s %.2f/%.2f' % (r['name'], r['ab_mean'], r['ab_p95']) for r in worst))
     L.append('  films over mean 2.5 or p95 6 for (a)-(b): %s' % (', '.join(r['name'] for r in rows if r['ab_mean'] > 2.5 or r['ab_p95'] > 6) or 'none'))
-    if 'bf_mean' in rows[0]:
+    rb = [r for r in rows if 'bf_mean' in r]
+    if rb:
         L.append('  grid-only fit -> photo-weighted fit (mkluts.photo_samples), (a)-(b) all photos: mean of means %.2f -> %.2f, mean p95 %.2f -> %.2f;' % (
-            np.mean([r['bf_mean'] for r in rows]), np.mean(ab), np.mean([r['bf_p95'] for r in rows]), np.mean([r['ab_p95'] for r in rows])))
-        L.append('    held-out photos only: mean of means %.2f -> %.2f, mean p95 %.2f -> %.2f' % (np.mean([r['bf_held'] for r in rows]), np.mean([r['ab_held'] for r in rows]),
-                 np.mean([r['bf_held95'] for r in rows]), np.mean([r['ab_held95'] for r in rows])))
-        for r in sorted(rows, key=lambda r: -r['bf_p95'])[:8]:
+            np.mean([r['bf_mean'] for r in rb]), np.mean([r['ab_mean'] for r in rb]), np.mean([r['bf_p95'] for r in rb]), np.mean([r['ab_p95'] for r in rb])))
+        L.append('    held-out photos only: mean of means %.2f -> %.2f, mean p95 %.2f -> %.2f' % (np.mean([r['bf_held'] for r in rb]), np.mean([r['ab_held'] for r in rb]),
+                 np.mean([r['bf_held95'] for r in rb]), np.mean([r['ab_held95'] for r in rb])))
+        for r in sorted(rb, key=lambda r: -r['bf_p95'])[:8]:
             L.append('    %-17s mean %.2f -> %.2f   p95 %.2f -> %.2f   (held-out %.2f -> %.2f)' % (r['name'], r['bf_mean'], r['ab_mean'], r['bf_p95'], r['ab_p95'], r['bf_held'], r['ab_held']))
     low = [r['name'] for r in rows if r['br_mean'] < THRESH]
     L.append('  below threshold (mean dE(b, ref) < %.1f): %s' % (THRESH, ', '.join(low) if low else 'none'))

@@ -386,3 +386,19 @@ V-Log L curve + V-Gamut LUT. Expose at -1 2/3 EV
 # LUMIX V-Log L 709
 V-Log L + lift LUT, 709 colour. -1 2/3 EV
 = V-Log L + 提亮 LUT，709 色彩，-1 2/3 EV
+
+# LEICA Vivid
+Bold colour and contrast, after Leica samples
+= 色彩浓郁，反差强，按徕卡样张拟合
+
+# LEICA Natural
+Soft colour, lifted blacks, after Leica samples
+= 色彩柔和，黑位提亮，按徕卡样张拟合
+
+# LEICA Monochrome
+Smooth mono, open shadows, after Leica samples
+= 柔和黑白，暗部通透，按徕卡样张拟合
+
+# LEICA Monochrome HC
+Hard mono, deep blacks, after Leica samples
+= 硬调黑白，黑色深沉，按徕卡样张拟合

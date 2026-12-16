@@ -59,13 +59,18 @@ void feat_apply_native(void);
 void feat_apply_video(void); void feat_apply_assist(void);
 void feat_apply_engine(void);
 /* build 2 */
+extern const char feat_film_missing[]; int feat_film_available(int lk);
+int feat_select_variant(int var);   /* 0 = its table did not load: the variant in use stays */
+int feat_select_look(int lk, int loading);   /* loading: as the shelf loads a film; 0 = its table did not load and everything is as before */
 int  feat_film_is_lut(int lk); int feat_film_nvar(int lk); const char *feat_film_var_name(int lk, int var);
 int  feat_film_lut_index(int lk, int var); int feat_film_table(int lk, int var, u8 *dst); int feat_film_curve_y(const u8 *tab, int s, int x14);
 int  feat_hw_table(u8 *dst);
 int  feat_grain_level(void); void feat_grain_changed(void);
 void feat_apply_sscan(void); void feat_apply_ecm(void); int feat_sscan_text(char *b);
 void feat_webcam_toggle(void); const char *feat_webcam_text(void); int feat_webcam_running(void);                /* Live LUT, instant tone/saturation, WB shift: publishes a new plan for the push hook */
-#define MAXLUT 340
+#define CARD_LUT_SLOTS 12
+#define BUILTIN_LUTS 2
+#define MAXLUT (LOOKS_PACK_RECORDS + BUILTIN_LUTS + CARD_LUT_SLOTS)
 extern int n_luts; extern char lut_name[MAXLUT][20]; extern unsigned char lut_group[MAXLUT];
 void feat_ip_edit(u8 *image, u32 type);
 void feat_splash(u32 now_ms);

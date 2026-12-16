@@ -110,9 +110,18 @@ then ok "T6 v1 pack: Chinese loads, the tagline is the English one"; else bad "T
 
 say "== T7 English is byte-identical to the baseline"
 sort "$OUT/en.txt" > "$OUT/en.sorted"; sort "$OUT/en_base.txt" > "$OUT/en_base.sorted"
-d=$(join "$OUT/en.sorted" "$OUT/en_base.sorted" | awk '$2 != $9' | wc -l | tr -d ' ')
+# the COLOUR and B&W shelves (tour shelves 0, 2 and 6, which wraps to COLOUR) gained the Leica looks: there the shelf
+# frames of the baseline's films keep their name and tagline bands, and the films past its last one are new
+d=$(join "$OUT/en.sorted" "$OUT/en_base.sorted" | awk '
+    { split($1, k, "_"); sh = substr(k[1], 2); i = k[2] + 0; row[NR] = $0 }
+    substr($1, 1, 1) == "s" && !seen[sh, $10]++ { old[sh]++ }
+    END { for (r = 1; r <= NR; r++) { $0 = row[r]; split($1, k, "_"); sh = substr(k[1], 2); i = k[2] + 0
+        if (sh != 0 && sh != 2 && sh != 6) { d += $2 != $9; continue }
+        if (i >= old[sh]) continue
+        d += substr($1, 1, 1) == "d" ? $2 != $9 : ($3 != $10 || $4 != $11) }
+        print d + 0 }')
 [ "$(wc -l < "$OUT/en.sorted")" = "$(wc -l < "$OUT/en_base.sorted")" ] || d=lines
-if [ "$d" = 0 ] && [ "$(wc -l < "$OUT/en.txt")" -gt 500 ]; then ok "T7 $(wc -l < "$OUT/en.txt" | tr -d ' ') shelf and details frames identical"; else bad "T7 $d English frames differ"; fi
+if [ "$d" = 0 ] && [ "$(wc -l < "$OUT/en.txt")" -gt 500 ]; then ok "T7 $(wc -l < "$OUT/en.txt" | tr -d ' ') shelf and details frames identical (COLOUR and B&W: the baseline's films)"; else bad "T7 $d English frames differ"; fi
 for sc in "home:%60" "cif:T5 Q %60" "cov:T4 Q %60" "t2:T2 %30 D %10" "t3:T3 %30 D %10 D %10" "t6:T6 %30 D %10" "s9help:H E1 O Z4,4,1,2 P %60" "long:H E1 O Z4,3,1,2 P %60"; do
     name=${sc%%:*}; s=${sc#*:}; mkdir -p "$OUT/e/new" "$OUT/e/base"
     "$OUT/bin/new" "$OUT/e/new" "$s !$name" >/dev/null 2>&1; "$OUT/bin/base" "$OUT/e/base" "$s !$name" >/dev/null 2>&1

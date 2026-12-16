@@ -66,7 +66,8 @@ More screens: [docs/features.md](docs/features.md) and [docs/images/screens](doc
 ### Looks for photographers
 
 - **Film simulations** – 82 film stocks on a shelf of film canisters (colour negative, slide, black & white,
-  cinema, creative) plus 14 Lumix looks. Each film is a real 3D colour table; set its strength, choose other scans
+  cinema, creative), Leica Vivid, Natural, Monochrome and Monochrome HC (fitted to Leica's own samples) and 14 Lumix
+  looks. Each film is a real 3D colour table; set its strength, choose other scans
   of the same stock, and see its tone curve and a colour chart before you load it.
 - **Film WB** – applies each film's characteristic white-balance shift (for example warm golden tones on Gold 200 or
   cool tungsten balance on CineStill 800T) before the LUT so Auto WB does not wash it out, with manual **WB warmth**

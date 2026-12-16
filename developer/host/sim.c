@@ -8,6 +8,8 @@
  * S9 menu (pass eveS9UI): E1/E0 option on/off, V1/V0 guide line, i / e Italian / English camera language, Zt,s,r,f jump
  * (tab, sub-tab, row, focus 0 tabs 1 sub-tabs 2 list), Y<key> add a My Menu key, N end the firmware screen of a hand-over,
  * r1/r0 recording, G<item>,<page>,<state> force a native row state, W write NOVA.CFG (printed).
+ * Looks: J<n> select look n as the shelf does, C print the look, F write NOVA.CFG now, ^<path> the pack file (SIM_PACK=<path>: from start-up), o start-up apply, n<v> film variant v,
+ * I print variant, LUT, the engine's table hash and plan serial, A run autosave for 5.6 s (writes, deferred); SIM_CARD=<dir> holds a:\.
  * Build: cc -O2 -w -DCUBE_HOST -o host/sim host/sim.c host/nm_mock.c src/s9menu.c src/gfx.c src/menu.c src/pages.c src/feat.c
  *        src/looks.c src/assets.c src/lut3d.c src/cube.c src/opengate.c src/ui.c src/can.c src/filmdb.c */
 #include <stdio.h>
@@ -31,15 +33,18 @@ static u8 *prog; static long proglen;
 void *p_memcpy(void *d, const void *s, u32 n) { return memcpy(d, s, n); }
 void *p_memset(void *d, int c, u32 n) { return memset(d, c, n); }
 u32 p_ticks(void) { return now_ms + 754000; }
-int p_file_read(const char *p, void *d, u32 m) { (void)p; (void)d; (void)m; return -1; }
+static const char *card(const char *p, char *b)   /* SIM_CARD=<dir>: a:\\NAME is <dir>/NAME; unset, the card is empty */
+{ const char *d = getenv("SIM_CARD"), *n = strrchr(p, '\\'); if (!d) return 0; snprintf(b, 512, "%s/%s", d, n ? n + 1 : p); return b; }
+static const char *pack_path = "out/NOVALUTS.BIN";
+int p_file_read(const char *p, void *d, u32 m) { char b[512]; FILE *f = card(p, b) ? fopen(b, "rb") : 0; if (!f) return -1; int n = (int)fread(d, 1, m, f); fclose(f); return n; }
 static FILE *strm;
-int p_fopen(const char *p) { if (strstr(p, "NOVALUTS")) { strm = fopen("out/NOVALUTS.BIN", "rb"); return strm ? 0 : -1; } if (strstr(p, "NOVALANG")) { strm = fopen(getenv("NOVALANG") ? getenv("NOVALANG") : "out/NOVALANG.BIN", "rb"); return strm ? 0 : -1; } return -1; }
+int p_fopen(const char *p) { char b[512]; if (strstr(p, "NOVALUTS")) { strm = fopen(pack_path, "rb"); return strm ? 0 : -1; } if (card(p, b) && (strm = fopen(b, "rb"))) return 0; if (strstr(p, "NOVALANG")) { strm = fopen(getenv("NOVALANG") ? getenv("NOVALANG") : "out/NOVALANG.BIN", "rb"); return strm ? 0 : -1; } return -1; }
 int p_fread(void *d, u32 n) { return strm ? (int)fread(d, 1, n, strm) : -1; }
 void p_fclose(void) { if (strm) fclose(strm); strm = 0; }
 int p_fseek(u32 off) { return strm && !fseek(strm, (long)off, SEEK_SET) ? 0 : -1; }
 int p_fsize(void) { if (!strm) return -1; long c = ftell(strm); fseek(strm, 0, SEEK_END); long n = ftell(strm); fseek(strm, c, SEEK_SET); return (int)n; }
 void *p_lease(u32 n) { return malloc(n); } void p_unlease(void *p) { free(p); }
-int p_file_write(const char *p, const void *s, u32 l) { (void)s; printf("write %s %u bytes\n", p, l); return (int)l; }
+int p_file_write(const char *p, const void *s, u32 l) { char b[512]; FILE *f; printf("write %s %u bytes\n", p, l); if (!card(p, b)) return (int)l; if (!(f = fopen(b, "wb"))) return -1; size_t n = fwrite(s, 1, l, f); fclose(f); return (int)n; }
 static u8 *mem(u32 a) { static u8 ov[0x200000]; static u32 ova[4096]; static int n; (void)ova; (void)n;
     if (prog && a >= 0x20000 && a < 0x20000 + (u32)proglen) return prog + (a - 0x20000);
     if (a >= 0x40000 && a < 0x41000) return fwmem + (a - 0x40000);
@@ -55,7 +60,7 @@ u32 nova_raw_keys(void) { return 0x1008; }
 void p_key_inject(u32 m) { (void)m; }
 void p_block_flip(int on) { (void)on; }
 int p_ip_hook(int on) { return on; }
-int p_file_remove(const char *p) { printf("remove %s\n", p); return 0; }
+int p_file_remove(const char *p) { char b[512]; printf("remove %s\n", p); if (card(p, b)) remove(b); return 0; }
 int nova_running(void) { return 1; }
 void ovl_tick(u32 now) { (void)now; }
 int p_ui_call(u32 f, u32 a, u32 b, u32 c, u32 d) { return (int)p_call(f, a, b, c, d) + 1; }
@@ -165,6 +170,7 @@ int main(int argc, char **argv)
     FILE *pf = fopen("../decrypted_v12/program.plaintext.bin", "rb"); if (!pf) pf = fopen("../../decrypted_v12/program.plaintext.bin", "rb");
     if (pf) { fseek(pf, 0, SEEK_END); proglen = ftell(pf); rewind(pf); prog = malloc(proglen); if (fread(prog, 1, proglen, pf) != (size_t)proglen) return 1; fclose(pf); }
     fwmem[0x428] = 0x02; fwmem[0x429] = 0x01;
+    if (getenv("SIM_PACK")) pack_path = getenv("SIM_PACK");
     g_init(bb); feat_init(); pages_init(); can_lease(1); menu_open();
     const char *dir = argc > 1 ? argv[1] : "."; char *sc = argc > 2 ? argv[2] : "!main";
     for (char *t = strtok(sc, " "); t; t = strtok(0, " ")) {
@@ -186,6 +192,15 @@ int main(int argc, char **argv)
         if (t[0] == 'r' && t[1]) { nm_mock_recording = atoi(t + 1); continue; }
         if (t[0] == 'G') { int a, b2, c; if (sscanf(t + 1, "%d,%d,%d", &a, &b2, &c) == 3) nm_mock_set_state(a, b2, c); continue; }
         if (t[0] == 'W') { feat_save(); continue; }
+        if (t[0] == 'F') { extern int feat_write_cfg_now(void); printf("cfg write %d\n", feat_write_cfg_now()); continue; }
+        if (t[0] == 'J') { int n = atoi(t + 1); printf("select %d -> %d\n", n, feat_select_look(n, 1)); continue; }
+        if (t[0] == 'C') { printf("look %d %s%s\n", cfg.look, cfg.look ? look_get(cfg.look)->name : "-", cfg.look > n_looks ? " (card)" : ""); continue; }
+        if (t[0] == '^') { pack_path = t + 1; continue; }
+        if (t[0] == 'n' && t[1]) { cfg.film_var = atoi(t + 1); printf("variant %d -> %d\n", cfg.film_var, feat_select_variant(cfg.film_var)); continue; }
+        if (t[0] == 'o' && !t[1]) { extern void feat_boot_apply(void); feat_boot_apply(); continue; }
+        if (t[0] == 'I') { extern int feat_hw_table(u8 *); extern volatile u32 cfg_stats[6]; static u8 hw[2187]; int on = feat_hw_table(hw); u32 h = 2166136261u; for (int i = 0; i < 2187; i++) h = (h ^ hw[i]) * 16777619u;
+            extern u32 feat_plan_serial(void); printf("state var %d lut %d hw %d %08x plan %08x\n", cfg.film_var, cfg.lut, on, on ? h : 0, feat_plan_serial()); continue; }
+        if (t[0] == 'A') { extern void feat_autosave_tick(u32, int); extern volatile u32 cfg_stats[6]; for (int i = 1; i <= 8; i++) feat_autosave_tick(i * 700, 0); printf("autosave writes %u deferred %u\n", cfg_stats[0], cfg_stats[3]); continue; }
         if (t[0] == 'Q') { for (int i = 0; i < 120 && (i < 2 || menu_animating()); i++) { now_ms += 33; menu_tick(now_ms); frame(); } continue; }
         if (t[0] == '%') { int n = atoi(t + 1); clock_t c0 = clock(); for (int i = 0; i < n; i++) { menu_tick(now_ms); frame(); } double ms = (double)(clock() - c0) * 1000.0 / CLOCKS_PER_SEC / n; printf("bench %s: %.3f ms/frame\n", t + 1, ms); continue; }
         if (t[0] == 'd') { int x0, y0, x1, y1, ms = 250; if (sscanf(t + 1, "%d,%d,%d,%d,%d", &x0, &y0, &x1, &y1, &ms) < 4) continue; int n = ms / 16 + 1;

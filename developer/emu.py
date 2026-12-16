@@ -8,7 +8,7 @@ Navigation is by label, not by row counts: menu_test_select() (menu.c) picks the
 real keys (SET, arrows, Fn2) through the key hook, or taps through the touch hook.
 
 usage: emu.py [outdir] [--build2] [--s9] [--grain] [--g9p]   (--s9: start + the build-3 S9 menu block only)"""
-import sys, struct, os, zlib, subprocess, tempfile, ctypes
+import sys, struct, os, re, zlib, subprocess, tempfile, ctypes
 from unicorn import *
 from unicorn.arm_const import *
 HERE = os.path.dirname(os.path.abspath(__file__)); G = os.environ.get('GX80_ROOT', HERE + '/..')
@@ -299,6 +299,8 @@ LOOK_ROWS = sorted({row_for(s, k) for s in range(7) for k in range(4)})
 def desc_word(r, k): return u32(DESC + 0x18 * r + 4 * k)
 def ours(a): return BASE <= a < END or FAR0 <= a < FAR1
 LSZ = u32(SYM['nova_look_size'])
+LO_REC, LO_FAM, LO_LUT, LO_GRAIN = (u32(SYM['nova_look_off_' + k]) for k in ('rec', 'has_fam', 'lut', 'grain'))
+if [l for l in open(__file__).read().split('\n') if 'LSZ *' in l and re.search(r'LSZ \* .*\+ \d+\)', l)]: sys.exit('emu.py: read look fields at LO_* offsets (src/feat.c nova_look_off_*), not at a number')
 HE = SYM['E']; HSZ = 128                                           # sizeof(hud_elem) in build 2 (+ solid)
 def elem(i): return dict(zip('w h x y placed seq want'.split(), (u32(HE + i * HSZ + 8), u32(HE + i * HSZ + 12), u32(HE + i * HSZ + 36), u32(HE + i * HSZ + 40), u32(HE + i * HSZ + 44), u32(HE + i * HSZ + 52), u32(HE + i * HSZ + 56)))) | {'yields': u32(HE + i * HSZ + 120)}
 DSN = 'magic state rel_req front installed owns releases release_timeouts dead_releases cancels release_ms_last release_ms_max'.split() + ['c%d' % i for i in range(7)] + ['s%d' % i for i in range(7)] + ['r%d' % i for i in range(7)] + 'vis_applies vis_owned vis_masked vis_reapplies src_w0 src_w1 src_p0 src_p1 shadow_checks shadow_last open_mismatch open_aborts gui_wait_ms_max violations v_shadow v_swap v_layer v_srcpin'.split()
@@ -758,7 +760,7 @@ if __name__ == '__main__':
     # ================= build 2: LUT films =================
     PACK = files['a:\\NOVALUTS.BIN']
     def pack_tab(i): return PACK[8 + i * 2212 + 24:8 + i * 2212 + 24 + 2187]
-    def look_lut(lk): return s16(SYM['looks'] + LSZ * (lk - 1) + 60)
+    def look_lut(lk): return s16(SYM['looks'] + LSZ * (lk - 1) + LO_LUT)
     def look_by(name): return [j + 1 for j in range(u32(SYM['n_looks'])) if cstr(u32(SYM['looks'] + LSZ * j)) == name][0]
     def strength_ref(tab, k):
         out = bytearray(2187); i = 0
@@ -787,7 +789,7 @@ if __name__ == '__main__':
     check('film table = its NOVALUTS.BIN record; at Strength 100 the hardware table is that record exactly', ft == pack_tab(li) and ct == ft and ip_hooked())
     img, sec = ip_frame(7); check('film LUT reaches the register image (mode 7, flags 0x07)', struct.unpack_from('<H', sec, 8)[0] == 7 and sec[4] == 7)
     check('LUT film base: every style row = the Standard record, families 0..4 = Standard family', all(rd(desc_word(r, 1), 42) == bytes(prog(0x59963c, 42)) for r in LOOK_ROWS) and all(rd(FAMT + 0x13e * k, 0x13e) == prog(FAMT, 0x13e) for k in range(5)) and rd(FAMT + 0x13e * 5, 4 * 0x13e) == prog(FAMT + 0x13e * 5, 4 * 0x13e))
-    gd = u8(SYM['looks'] + LSZ * (lkp - 1) + 62)
+    gd = u8(SYM['looks'] + LSZ * (lkp - 1) + LO_GRAIN)
     check('film loaded by hand: its default stills grain (%d) installs the grain-stage hooks (0x126694 %s)' % (gd, rd(0x126694, 4).hex()), (rd(0x126694, 4) != g0) == (gd > 0) and (u32(SYM['grain_cfg']) & 0xff) == [0, 0, 2, 4][gd] if gd else True)
     press('PLAY'); scan(0, 30); png('b2_02_detail')
     check('detail screen reads the film table for its curve and chart', rd(SYM['dt_tab'], 2187) == pack_tab(li))
@@ -863,7 +865,7 @@ if __name__ == '__main__':
     nlk = u32(SYM['n_looks'])
     for j in range(nlk):
         if cstr(u32(SYM['looks'] + LSZ * j)) == 'Portrait 400': lk = j + 1
-    has_fam = 1 if s16(SYM['looks'] + LSZ * (lk - 1) + 60) >= 0 else u8(SYM['looks'] + LSZ * (lk - 1) + 56)   # LUT films always write the Standard family
+    has_fam = 1 if s16(SYM['looks'] + LSZ * (lk - 1) + LO_LUT) >= 0 else u8(SYM['looks'] + LSZ * (lk - 1) + LO_FAM)   # LUT films always write the Standard family
     w32(REQ, 0); press('MENU'); scan(0, 60); png('03_loaded'); scan(0, 80)      # the loading animation (1.15 s) ignores keys
     check('shelf SET loads the film (cfg.look = %d "Portrait 400")' % lk, cfgv('look') == lk)
     rep = [r for r in LOOK_ROWS if all(ours(desc_word(r, k)) for k in range(1, 5))]
@@ -871,7 +873,7 @@ if __name__ == '__main__':
     check('look apply: all %d tone rows of the 7 styles re-pointed into NOVA memory (A..D)' % len(LOOK_ROWS), rep == LOOK_ROWS)
     check('look apply: the other %d rows untouched' % len(other), all(rd(DESC + 0x18 * r, 0x18) == prog(DESC + 0x18 * r, 0x18) for r in other))
     fams = [rd(FAMT + 0x13e * k, 0x13e) != prog(FAMT + 0x13e * k, 0x13e) for k in range(9)]
-    lutfilm = s16(SYM['looks'] + LSZ * (lk - 1) + 60) >= 0
+    lutfilm = s16(SYM['looks'] + LSZ * (lk - 1) + LO_LUT) >= 0
     check('look apply: colour families 0..4 written (LUT film: = Standard family), 5..8 untouched (has_fam %d)' % has_fam, (all(rd(FAMT + 0x13e * k, 0x13e) == prog(FAMT, 0x13e) for k in range(5)) if lutfilm else (not has_fam or all(fams[:5]))) and not any(fams[5:]))
     check('look apply: refresh request word 0x0206fc5c set', u32(REQ) & 1)
     press('MENU'); scan(0, 20)
@@ -933,15 +935,15 @@ if __name__ == '__main__':
     sel('CARDTEST'); press('MENU'); scan(0, 10); okg, nd, md = near(rd(SYM['lut_tab'], 2187), lift_ref_table(GX3_TAB), 30)
     check('LUT01.GX3 with base V-Log: table resampled at lift(node), integer trilinear (%d differ, max %d LSB)' % (nd, md), cfgv('lut') == lut_index('CARDTEST') + 1 and okg)
     sel('Off'); press('MENU'); scan(0, 10)
-    check('LUT off: the previous film comes back exactly (rows, colour; its own film LUT stays in the engine)', cfgv('look') == film and [rd(desc_word(r, 1), 42) for r in LOOK_ROWS] == rows_film and rd(FAMT, 9 * 0x13e) == fam_film and ip_hooked() == (s16(SYM['looks'] + LSZ * (film - 1) + 60) >= 0))
+    check('LUT off: the previous film comes back exactly (rows, colour; its own film LUT stays in the engine)', cfgv('look') == film and [rd(desc_word(r, 1), 42) for r in LOOK_ROWS] == rows_film and rd(FAMT, 9 * 0x13e) == fam_film and ip_hooked() == (s16(SYM['looks'] + LSZ * (film - 1) + LO_LUT) >= 0))
     # a film loaded while a V-Log-base LUT is on replaces the base: the LUT goes off
     sel('WARM'); press('MENU'); scan(0, 10); home(); go('Film Simulation'); sel('Cine 250D'); press('MENU'); scan(0, 150)
-    check('loading a film with a V-Log-base LUT on: the LUT goes off, the new film is in', cfgv('lut') == 0 and cstr(u32(SYM['looks'] + LSZ * (cfgv('look') - 1))) == 'Cine 250D' and rd(SYM['film_tab'], 2187) == PACK[8 + s16(SYM['looks'] + LSZ * (cfgv('look') - 1) + 60) * 2212 + 24:][:2187])
+    check('loading a film with a V-Log-base LUT on: the LUT goes off, the new film is in', cfgv('lut') == 0 and cstr(u32(SYM['looks'] + LSZ * (cfgv('look') - 1))) == 'Cine 250D' and rd(SYM['film_tab'], 2187) == PACK[8 + s16(SYM['looks'] + LSZ * (cfgv('look') - 1) + LO_LUT) * 2212 + 24:][:2187])
     press('MENU'); scan(0, 20); home(); go('Live LUT')
     # V-Log L: film + companion LUT, the user's LUT comes back afterwards
     sel('Tint test Cr+'); press('MENU'); scan(0, 5); user_lut = cfgv('lut')
     home(); go('Film Simulation'); sel('V-Log L'); press('MENU'); scan(0, 150)
-    vl = cfgv('look'); vrec = rd(SYM['looks'] + LSZ * (vl - 1) + 8, 42); recs = bytes([102,119,119,119,119,119,119,136,136,136,153,153,186,204,51,31,35,22,16,13,10,9,8,7,7,5,6,4,9,8,6,6,6,5,9,8,7,6,11,18,24,17])
+    vl = cfgv('look'); vrec = rd(u32(SYM['looks'] + LSZ * (vl - 1) + LO_REC), 42); recs = bytes([102,119,119,119,119,119,119,136,136,136,153,153,186,204,51,31,35,22,16,13,10,9,8,7,7,5,6,4,9,8,6,6,6,5,9,8,7,6,11,18,24,17])
     vgo = open(G + '/tmp/dayVLOG/out/VLOGL_VGO.GX3', 'rb').read()[16:]; lift = open(G + '/tmp/dayVLOG/out/VLOGL_LIFT.GX3', 'rb').read()[16:]
     check('V-Log L film: record stored byte-exact (vlogl_TRUE_lift)', vrec == recs)
     check('V-Log L film loads the V-Gamut companion LUT (built-in table = VLOGL_VGO.GX3)', cfgv('lut') == lut_index('V-Log L V-Gamut') + 1 and rd(SYM['lut_tab'], 2187) == vgo and ip_hooked())
