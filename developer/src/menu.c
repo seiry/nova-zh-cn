@@ -324,7 +324,7 @@ static void shelf_switch(int dir)
 static int load_film(int f)
 {
     if (!feat_film_available(f)) { menu_toast(feat_film_missing, 3000); return 0; }
-    feat_film_loading(); cfg.look = f; feat_apply_look();
+    feat_film_loading(); if (!feat_select_look(f)) { menu_toast(feat_film_missing, 3000); return 0; }
     if (f > 0) { int k = 0; for (int i = 0; i < nrecent; i++) if (recent[i] != f && k < 7) recent[k++] = recent[i]; for (int i = k; i > 0; i--) recent[i] = recent[i - 1]; recent[0] = f; nrecent = k + 1; }
     return 1;
 }
@@ -483,7 +483,7 @@ static void shelf_step(int d) { int t = sh_target + d; if (t < 0) { sh_nudge = -
 static void shelf_load(void)
 {
     if (!sh_n) return; int f = sh_list[sh_target];
-    if (f == cfg.look && f) { load_film(0); menu_toast("Film unloaded: camera style", 1500); return; }
+    if (!f || f == cfg.look) { load_film(0); menu_toast("Film unloaded: camera style", 1500); return; }
     if (!load_film(f)) return;
     sh_loading = 1; sh_load_t0 = now; sh_pos.x = sh_target << 16; sh_pos.v = 0;
 }

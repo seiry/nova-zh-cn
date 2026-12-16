@@ -60,6 +60,7 @@ void feat_apply_video(void); void feat_apply_assist(void);
 void feat_apply_engine(void);
 /* build 2 */
 extern const char feat_film_missing[]; int feat_film_available(int lk);
+int feat_select_look(int lk);   /* sets cfg.look and applies it; 0 = its film table did not load and the previous look is back */
 int  feat_film_is_lut(int lk); int feat_film_nvar(int lk); const char *feat_film_var_name(int lk, int var);
 int  feat_film_lut_index(int lk, int var); int feat_film_table(int lk, int var, u8 *dst); int feat_film_curve_y(const u8 *tab, int s, int x14);
 int  feat_hw_table(u8 *dst);

@@ -45,7 +45,7 @@ build() {   # $1 tree (developer/), $2 output, $3 glyph arena
         src/cube.c src/opengate.c src/ui.c src/can.c src/filmdb.c src/lutc.c src/g9menu.c src/s9menu.c \
         cn/host/stubs.c cn/src/cn.c cn/src/cn_hooks.c cn/src/i18n_renamed.c "$DEV/cn/host/pfile.c")
 }
-BASE_ARENA=45568; NEW_ARENA=47104; STRESS_ARENA=45056   # v1.3 release glyph arenas (cn/build-cn.sh prints them)
+BASE_ARENA=45568; NEW_ARENA=46592; STRESS_ARENA=45056   # v1.3 release glyph arenas (cn/build-cn.sh prints them)
 build "$OUT/base/developer" "$OUT/bin/base" 46080
 build "$DEV" "$OUT/bin/new" 46080
 build "$OUT/base/developer" "$OUT/bin/base_rel" $BASE_ARENA
@@ -69,10 +69,16 @@ for s in 0 1 2 3 4 5; do
     want=$b; [ $s = 0 ] || [ $s = 2 ] && want=$((b + 2))
     if [ "$n" = "$want" ]; then ok "shelf $s: $b -> $n films"; else bad "shelf $s: $b -> $n films, expected $want"; fi
 done
+shots() {   # $1 key script, then the screenshot names it must leave in $OUT/shots
+    sc=$1; shift; rc=0
+    env NOVAZH=out/NOVAZH.BIN NOVACN_LANG=6 "$OUT/bin/new" "$OUT/shots" "$sc" > /dev/null 2>&1 || rc=$?
+    [ $rc = 0 ] || bad "simulator exited $rc on the details run of $*"
+    for n in "$@"; do [ -s "$OUT/shots/$n.ppm" ] || bad "no $n screenshot"; done
+}
 sc="T0 b30"; i=0; while [ $i -lt 26 ]; do sc="$sc R b20"; i=$((i + 1)); done
-env NOVAZH=out/NOVAZH.BIN NOVACN_LANG=6 "$OUT/bin/new" "$OUT/shots" "$sc !natural K100 b10 !natural_details B b20 R b20 !vivid K100 b10 !vivid_details" > /dev/null 2>&1 || true
+shots "$sc !natural K100 b10 !natural_details B b20 R b20 !vivid K100 b10 !vivid_details" natural natural_details vivid vivid_details
 sc="T0 b30 D b30 D b30"; i=0; while [ $i -lt 23 ]; do sc="$sc R b20"; i=$((i + 1)); done
-env NOVAZH=out/NOVAZH.BIN NOVACN_LANG=6 "$OUT/bin/new" "$OUT/shots" "$sc !mono K100 b10 !mono_details B b20 R b20 !monohc K100 b10 !monohc_details" > /dev/null 2>&1 || true
+shots "$sc !mono K100 b10 !mono_details B b20 R b20 !monohc K100 b10 !monohc_details" mono mono_details monohc monohc_details
 
 say "== L8 the Chinese S9 pages stay off the glyph-cache cliff"
 [ -f out/NOVAZH.BIN ] || bad "out/NOVAZH.BIN missing: run cn/tools/mkzh.py first"
