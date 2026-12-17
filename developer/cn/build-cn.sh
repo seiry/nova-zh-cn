@@ -12,9 +12,10 @@
 #                            cn/src/cn_hooks.c       the public tr()/i18n_*() over both implementations
 #                            cn/src/cn.c             the Chinese engine
 #
-# FW=13 needs the rewritten tree that ../build.sh produces (tools/port13/mkv13.py relocates every firmware address, and
-# needs the decrypted firmware images for it). This script generates it when it is missing, then compiles inside it with
-# SDK=sdk13, because the v1.3 build must see the rewritten src/ and sdk13/gx80.h -- including through
+# FW=13 needs the rewritten tree that tools/port13/mkv13.py produces (every firmware address relocated). With the decrypted
+# firmware images it asks them and records the answers in tools/port13/v13_answers.tsv; without them (CI) it replays that
+# file and refuses when the source asks something new. This script generates the tree when it is missing, then compiles
+# inside it with SDK=sdk13, because the v1.3 build must see the rewritten src/ and sdk13/gx80.h -- including through
 # cn/src/i18n_renamed.c, which #includes ../../src/i18n.c by relative path. That is also why cn/ is copied into the tree.
 #
 # Only the SD-boot payload (a:\GX80LDR.BIN, linked at 0x800000) is produced. The other link base build.sh knows,
@@ -22,19 +23,17 @@
 # flavour does not link with Chinese in it. It is the same 7.7 KB that limits NOVALANG.BIN there, so translations were
 # never roomy in it either; the payload has ~50 KB and is what the camera actually boots.
 #
-# No decrypted firmware is needed for FW=12, and nothing outside out/cn/ is written.
+# No decrypted firmware is needed, and nothing outside out/ is written but tools/port13/v13_answers.tsv (with the images).
 set -e
+export LC_ALL=C   # the link order is the glob order of $T/*.o: en_US puts cn_hooks.o before cn.o, C after
 cd "$(dirname "$0")/.."
 DEVDIR=$PWD; B=$DEVDIR/build.sh
 FW=${FW:-12}; FLAVOUR=${FLAVOUR:-both}
 
 if [ "$FW" = 13 ]; then
     SDK=sdk13; ROOT=$DEVDIR/out/v13/tree; OUT=$DEVDIR/out/cn/cam13
-    if [ ! -f "$ROOT/src/i18n.c" ]; then
-        echo "FW=13: no rewritten tree yet, generating it (this needs the decrypted firmware images)"
-        PY=${PY:-py -3} GX80_ROOT=${GX80_ROOT:-$DEVDIR/../../gx85-prime/research} FW=13 sh $B
-    elif [ ! -f "$ROOT/V13_REWRITE.tsv" ] || ! newer=$(find src sdk tools/port13 -type f -newer "$ROOT/V13_REWRITE.tsv") || [ -n "$newer" ]; then
-        echo "FW=13: src/ is newer than the rewritten tree, regenerating it"
+    if [ ! -f "$ROOT/V13_REWRITE.tsv" ] || ! newer=$(find src sdk tools/port13 -type f -newer "$ROOT/V13_REWRITE.tsv") || [ -n "$newer" ]; then
+        echo "FW=13: no rewritten tree, or src/ is newer than it: generating it"
         GX80_ROOT=${GX80_ROOT:-$DEVDIR/../../gx85-prime/research} ${PY:-py -3} tools/port13/mkv13.py "$DEVDIR" "$ROOT" || { echo "FW=13: mkv13 refused: NO v1.3 BUILD"; exit 2; }
     fi
     rm -rf "$ROOT/cn"; cp -r "$DEVDIR/cn" "$ROOT/cn"     # so i18n_renamed.c picks up the rewritten src/i18n.c

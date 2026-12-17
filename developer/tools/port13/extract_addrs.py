@@ -166,8 +166,7 @@ def find_encodings(rows, text_by_file, R):
                 blob = bytes(vals)
                 same_line = any(a['line'] == line for a in cands)
                 for a in cands:
-                    b12 = R.bytes12(a['value'], len(blob))
-                    if b12 == blob and len(blob) >= (2 if same_line else 4):
+                    if len(blob) >= (2 if same_line else 4) and R.same12(a['value'], blob):
                         enc.append(dict(file=f, line=line, col=m.start(1) - code.rfind('\n', 0, m.start(1)) - 1, start=m.start(1), end=m.end(1),
                                         text=' '.join(body.split()), value=blob.hex(), site=a['value'], width='bytes', kind='enc'))
                         break
@@ -185,8 +184,7 @@ def find_encodings(rows, text_by_file, R):
             for a in lineaddrs:
                 if a['start'] == m.start(): continue
                 for wdt in (4, 2):
-                    b12 = R.bytes12(a['value'], wdt)
-                    if b12 and int.from_bytes(b12, 'little') == v and v > 0xff:
+                    if 0xff < v < 1 << 8 * wdt and R.same12(a['value'], v.to_bytes(wdt, 'little')):
                         enc.append(dict(file=f, line=line, col=m.start() - code.rfind('\n', 0, m.start()) - 1, start=m.start(), end=m.end(),
                                         text=m.group(0), value=v, site=a['value'], width=wdt, kind='enc'))
                         break

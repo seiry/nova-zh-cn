@@ -2,7 +2,8 @@
 """mkv13.py -- produce a firmware-v1.3 variant of a NOVA tree by rewriting firmware-address literals (source to source).
 
 Usage: mkv13.py SRC_MOD DST_DIR [--sdk PATH_TO_gx80.h] [--force]
-  * SRC_MOD is never modified. DST_DIR receives a copy of SRC_MOD (without out/) with:
+  * SRC_MOD is never modified, except tools/port13/v13_answers.tsv when the firmware images are there (answers.py: without
+    them the rewrite replays that file). DST_DIR receives a copy of SRC_MOD (without out/) with:
       - every literal of kind addr:* replaced by its v1.3 address from fwreloc (classes high, or MANUAL); thumb bit kept,
         same digit width / case / suffix;
       - every 'enc' value (original-byte arrays, signature words, stock instruction words) replaced by the v1.3 bytes at
@@ -15,7 +16,8 @@ Usage: mkv13.py SRC_MOD DST_DIR [--sdk PATH_TO_gx80.h] [--force]
 import os, sys, shutil, re
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import extract_addrs as X
-from fwreloc import Reloc
+import answers
+from fwreloc import Reloc, D12, D13
 
 def fmt(old, new):
     m = re.fullmatch(r'(0[xX])([0-9a-fA-F]+)([uUlL]*)', old)
@@ -28,7 +30,8 @@ def main():
     a = sys.argv[1:]
     if len(a) < 2: print(__doc__); sys.exit(1)
     src, dst = os.path.abspath(a[0]), os.path.abspath(a[1]); force = '--force' in a
-    R = Reloc()
+    live = all(os.path.exists(d + 'program.plaintext.bin') for d in (D12, D13))
+    R = answers.Recorder(Reloc()) if live else answers.Replay()
     rows, texts, files = X.collect(src)
     enc = X.find_encodings([r for r in rows if not r['file'].endswith('.py')], texts, R)
     encpos = {(e['file'], e['start']) for e in enc}
@@ -66,6 +69,7 @@ def main():
             new = fmt(e['text'], v13)
             edits.setdefault(e['file'], []).append((e['start'], e['end'], new))
             log.append((e['file'], e['line'], e['text'], new, f"enc:{w}@{e['site']:#x}", 'v13 bytes', f"word at {rr['new']:#x}"))
+    if live and R.save(): print(f'mkv13: {answers.PATH} updated: commit it with this change', file=sys.stderr)
     if errors:
         print('\n'.join('ERROR ' + x for x in errors), file=sys.stderr)
         if not force: print(f'{len(errors)} unresolved literal(s): refusing (use --force to list and continue)', file=sys.stderr); sys.exit(2)

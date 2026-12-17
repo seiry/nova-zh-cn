@@ -353,6 +353,7 @@ class Reloc:
             r.update(new=a + d, conf=conf, evidence=why); return r
         r['evidence'] = 'unhandled region'; return r
 
+    def same12(self, a, blob): return self.bytes12(a, len(blob)) == blob
     def bytes12(self, a, n): return self._bytes(a, n, 0)
     def bytes13(self, a, n): return self._bytes(a, n, 1)
     def _bytes(self, a, n, v):
